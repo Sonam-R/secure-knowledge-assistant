@@ -21,6 +21,7 @@ from src.config import Settings, load_settings
 logger = logging.getLogger(__name__)
 
 ASK_PATH = "/ask"
+HEALTH_PATH = "/health"
 
 
 def create_app(
@@ -78,6 +79,15 @@ def create_app(
             status_code=HTTPStatus.INTERNAL_SERVER_ERROR,
             content={"error": "Internal error.", "request_id": _request_id(request)},
         )
+
+    @app.get(
+        HEALTH_PATH,
+        summary="Liveness and readiness",
+        description="Unauthenticated health check for load balancers and container orchestration.",
+        tags=["operations"],
+    )
+    def health() -> dict[str, str]:
+        return {"status": "ok", "service": settings.app_name}
 
     @app.post(
         ASK_PATH,

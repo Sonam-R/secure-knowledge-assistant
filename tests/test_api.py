@@ -24,6 +24,13 @@ def api_client(world: World) -> TestClient:
     return TestClient(app)
 
 
+def test_health_does_not_require_authentication(api_client: TestClient):
+    response = api_client.get("/health")
+    assert response.status_code == HTTPStatus.OK
+    body = response.json()
+    assert body["status"] == "ok"
+
+
 def test_ask_requires_authentication(api_client: TestClient):
     response = api_client.post("/ask", json={"question": "company holidays"})
     assert response.status_code == HTTPStatus.UNAUTHORIZED

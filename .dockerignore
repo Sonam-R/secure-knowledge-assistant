@@ -1,0 +1,35 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Virtual environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Generated data and models (mount at runtime or download in-container)
+data/processed/
+data/vector_store/
+data/models/
+data/source/
+
+# Version control and editor artifacts
+.git/
+.gitignore
+.cursor/
+*.md
+!README.md
+
+# Tests are not needed in the runtime image
+tests/
+
+# Logs and OS files
+*.log
+.DS_Store
+
+# Agent and local tooling
+agent-transcripts/
