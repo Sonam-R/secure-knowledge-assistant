@@ -20,3 +20,5 @@ data/vector_store/
 
 # Mac system files
 .DS_Store
+# Downloaded ML model files
+data/models/

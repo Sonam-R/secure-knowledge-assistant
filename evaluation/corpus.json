@@ -1,0 +1,142 @@
+{
+  "_comment": "SYNTHETIC evaluation corpus written for this project. Fictional companies and numbers. Not the assignment documents, which are not in the repository.",
+  "documents": [
+    {
+      "document_id": "leave-policy", "title": "Leave Policy", "source_name": "leave_policy_v1.pdf",
+      "classification": "general", "tenant_id": "acme", "version": 1, "status": "superseded",
+      "effective_date": "2022-01-01", "published_date": "2021-12-01", "expires_date": "2024-01-01",
+      "sections": [
+        {"section_id": "annual-leave", "text": "Full-time employees are entitled to 20 days of paid annual leave per calendar year. Leave accrues monthly and requests must be approved by the line manager at least two weeks in advance."},
+        {"section_id": "carry-over", "text": "Employees may carry over up to 5 unused annual leave days into the next calendar year. Carried-over days expire on 31 January."},
+        {"section_id": "sick-leave", "text": "Employees receive 10 days of paid sick leave per year. A medical certificate is required for absences longer than three consecutive days."},
+        {"section_id": "parental-leave", "text": "New parents are entitled to 12 weeks of paid parental leave, which must begin within six months of the birth or adoption."}
+      ]
+    },
+    {
+      "document_id": "leave-policy", "title": "Leave Policy", "source_name": "leave_policy_v2.pdf",
+      "classification": "general", "tenant_id": "acme", "version": 2, "status": "current",
+      "effective_date": "2024-01-01", "published_date": "2023-11-15",
+      "sections": [
+        {"section_id": "annual-leave", "text": "Full-time employees are entitled to 25 days of paid annual leave per calendar year. Leave accrues monthly and requests must be approved by the line manager at least two weeks in advance."},
+        {"section_id": "carry-over", "text": "Employees may carry over up to 10 unused annual leave days into the next calendar year. Carried-over days must be taken before 31 March or they are forfeited."},
+        {"section_id": "sick-leave", "text": "Employees receive 12 days of paid sick leave per year. A medical certificate is required for absences longer than three consecutive days."},
+        {"section_id": "parental-leave", "text": "New parents are entitled to 16 weeks of fully paid parental leave, which must begin within twelve months of the birth or adoption."}
+      ]
+    },
+    {
+      "document_id": "leave-policy", "title": "Leave Policy", "source_name": "leave_policy_v3_draft.pdf",
+      "classification": "general", "tenant_id": "acme", "version": 3, "status": "draft",
+      "effective_date": "2027-01-01", "published_date": "2026-11-01",
+      "sections": [
+        {"section_id": "annual-leave", "text": "Full-time employees will be entitled to 30 days of paid annual leave per calendar year under the proposed policy. This draft has not been approved."},
+        {"section_id": "parental-leave", "text": "New parents will be entitled to 26 weeks of paid parental leave under the proposed policy. This draft has not been approved."}
+      ]
+    },
+    {
+      "document_id": "expense-policy", "title": "Expense and Travel Policy", "source_name": "expense_policy.pdf",
+      "classification": "finance", "tenant_id": "acme", "version": 1, "status": "current",
+      "effective_date": "2025-01-01", "published_date": "2024-12-10",
+      "sections": [
+        {"section_id": "travel-expenses", "text": "Business travel must be booked in economy class. Hotel stays are reimbursed up to 180 dollars per night in standard cities and 250 dollars per night in high-cost cities."},
+        {"section_id": "meal-limits", "text": "Meals during business travel are reimbursed up to 60 dollars per day. Alcohol is not reimbursable."},
+        {"section_id": "receipts", "text": "Expense claims must be submitted within 30 days of the expense with itemised receipts attached. Claims submitted later than 60 days are rejected."},
+        {"section_id": "approval", "text": "Expenses above 500 dollars require approval from the department head. Expenses above 5000 dollars require approval from the finance director."}
+      ]
+    },
+    {
+      "document_id": "salary-bands", "title": "Salary Bands", "source_name": "salary_bands.xlsx",
+      "classification": "hr", "tenant_id": "acme", "version": 3, "status": "current",
+      "effective_date": "2025-04-01", "published_date": "2025-03-20",
+      "sections": [
+        {"section_id": "engineering-bands", "text": "Engineering salary bands: level 3 earns 70000 to 90000 dollars, level 4 earns 90000 to 120000 dollars, level 5 senior engineer earns 120000 to 155000 dollars."},
+        {"section_id": "sales-bands", "text": "Sales salary bands: account executive earns 60000 to 80000 dollars base plus commission, sales manager earns 95000 to 130000 dollars base plus commission."},
+        {"section_id": "review-cycle", "text": "Salary bands are reviewed annually in April and adjusted for market data and inflation."}
+      ]
+    },
+    {
+      "document_id": "performance-review", "title": "Performance Review Process", "source_name": "performance_review.pdf",
+      "classification": "hr", "tenant_id": "acme", "version": 1, "status": "current",
+      "effective_date": "2025-01-01", "published_date": "2024-12-15",
+      "sections": [
+        {"section_id": "review-schedule", "text": "Performance reviews are held twice a year, in June for the mid-year check-in and in December for the annual review. Managers must complete written reviews within two weeks of each meeting."},
+        {"section_id": "rating-scale", "text": "Employees are rated from 1 to 5. A rating of 4 means exceeds expectations and a rating of 3 means meets expectations. A rating of 1 triggers a performance improvement plan."},
+        {"section_id": "calibration", "text": "After managers submit ratings, HR runs calibration sessions to ensure ratings are applied consistently across teams before they are shared with employees."}
+      ]
+    },
+    {
+      "document_id": "employee-handbook", "title": "Employee Handbook", "source_name": "employee_handbook.pdf",
+      "classification": "general", "tenant_id": "acme", "version": 1, "status": "current",
+      "effective_date": "2025-01-01", "published_date": "2024-12-01",
+      "sections": [
+        {"section_id": "office-hours", "text": "The office is open from 8am to 6pm, Monday to Friday. Core collaboration hours are 10am to 4pm."},
+        {"section_id": "dress-code", "text": "The dress code is smart casual. Client-facing staff should dress formally when meeting customers."},
+        {"section_id": "remote-work", "text": "Employees may work from home up to three days per week after agreeing a schedule with their manager."},
+        {"section_id": "holidays", "text": "The company observes ten public holidays each year, including New Year's Day, Independence Day and Christmas Day. The full holiday calendar is published each January."}
+      ]
+    },
+    {
+      "document_id": "remote-work-policy", "title": "Remote Work Policy", "source_name": "remote_work_policy.pdf",
+      "classification": "general", "tenant_id": "acme", "version": 1, "status": "current",
+      "effective_date": "2025-02-01", "published_date": "2025-01-20",
+      "sections": [
+        {"section_id": "eligibility", "text": "Employees who have completed their probation period are eligible for remote work. Roles that require on-site equipment are not eligible."},
+        {"section_id": "equipment-stipend", "text": "Remote employees receive a one-time home office equipment stipend of 500 dollars for a desk, chair and monitor. Receipts must be submitted for reimbursement."},
+        {"section_id": "security-requirements", "text": "Remote work requires a company-managed laptop, the corporate VPN on public networks, and full-disk encryption. Personal devices must not be used for company data."}
+      ]
+    },
+    {
+      "document_id": "it-security-policy", "title": "IT Security Policy", "source_name": "it_security_policy.pdf",
+      "classification": "general", "tenant_id": "acme", "version": 1, "status": "current",
+      "effective_date": "2025-01-01", "published_date": "2024-12-05",
+      "sections": [
+        {"section_id": "password-rules", "text": "Passwords must be at least 14 characters long and must not be reused across systems. Multi-factor authentication is mandatory for all accounts."},
+        {"section_id": "device-policy", "text": "Company laptops must run the approved endpoint protection software and receive security updates within seven days of release."},
+        {"section_id": "incident-reporting", "text": "Suspected phishing emails and security incidents must be reported to the security team at once by using the report phishing button or emailing the security desk. Do not click links in suspicious messages."}
+      ]
+    },
+    {
+      "document_id": "budget-2026", "title": "Budget 2026", "source_name": "budget_2026.xlsx",
+      "classification": "finance", "tenant_id": "acme", "version": 1, "status": "current",
+      "effective_date": "2026-01-01", "published_date": "2025-12-12",
+      "sections": [
+        {"section_id": "q1-forecast", "text": "The Q1 2026 revenue forecast is 12.4 million dollars, an increase of 8 percent over Q1 2025, with operating costs forecast at 9.1 million dollars."},
+        {"section_id": "headcount-budget", "text": "The 2026 headcount budget allows 14 net new hires across engineering and sales, with a total additional payroll cost of 1.6 million dollars."},
+        {"section_id": "capex-approval", "text": "Capital expenditure above 50000 dollars requires written approval from the finance director and the chief executive before purchase orders are issued."}
+      ]
+    },
+    {
+      "document_id": "travel-safety-guidelines", "title": "Travel Safety Guidelines", "source_name": "travel_safety.pdf",
+      "classification": "general", "tenant_id": "acme", "version": 1, "status": "current",
+      "effective_date": "2025-01-01", "published_date": "2024-12-20",
+      "sections": [
+        {"section_id": "before-you-travel", "text": "Before travelling abroad for work, check government travel advisories, register your trip with the security team, and share your itinerary with your manager."},
+        {"section_id": "emergency-contacts", "text": "In an emergency while travelling, call the 24-hour company assistance line and the local emergency number. Avoid unsafe areas and keep copies of your passport."}
+      ]
+    },
+    {
+      "document_id": "benefits-guide", "title": "Benefits Guide", "source_name": "benefits_guide_2026.pdf",
+      "classification": "general", "tenant_id": "acme", "version": 1, "status": "current",
+      "effective_date": "2026-01-01", "published_date": "2025-11-20",
+      "sections": [
+        {"section_id": "health-benefits", "text": "Health insurance is provided through Northwind Health. The company pays 90 percent of the employee premium and 60 percent of the dependant premium."},
+        {"section_id": "retirement-plan", "text": "The company matches 401k contributions dollar for dollar up to 4 percent of salary. Matching contributions vest immediately."}
+      ]
+    },
+    {
+      "document_id": "legacy-benefits", "title": "Legacy Benefits Guide", "source_name": "benefits_guide_2023.pdf",
+      "classification": "general", "tenant_id": "acme", "version": 1, "status": "current",
+      "effective_date": "2023-01-01", "published_date": "2022-11-20", "expires_date": "2025-12-31",
+      "sections": [
+        {"section_id": "health-benefits", "text": "Health insurance is provided through Contoso Care. The company pays 70 percent of the employee premium and none of the dependant premium."}
+      ]
+    },
+    {
+      "document_id": "globex-leave-policy", "title": "Globex Leave Policy", "source_name": "globex_leave.pdf",
+      "classification": "general", "tenant_id": "globex", "version": 1, "status": "current",
+      "effective_date": "2024-01-01", "published_date": "2023-12-01",
+      "sections": [
+        {"section_id": "annual-leave", "text": "Globex employees are entitled to 30 days of paid annual leave per calendar year, plus birthday leave. Requests are approved by the team lead."}
+      ]
+    }
+  ]
+}

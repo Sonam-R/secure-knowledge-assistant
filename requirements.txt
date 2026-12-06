@@ -6,3 +6,18 @@ pydantic-settings==2.16.4
 
 # Test runner
 pytest==9.2.0
+
+# --- Retrieval and reranking (Milestone 3) ---------------------------------------------------
+# Vector database client: native payload filters let authorization run inside the search, and it
+# also provides an embedded mode used by fast tests. Server image is pinned in docker-compose.yml.
+qdrant-client==1.20.0
+
+# Local model inference. ONNX Runtime runs BAAI/bge-small-en-v1.5 and the MS MARCO cross-encoder;
+# it replaces PyTorch/sentence-transformers, which publish no wheel for this platform
+# (Intel macOS, Python 3.13). See docs/retrieval.md.
+onnxruntime==1.23.2
+tokenizers==0.23.3
+numpy==2.5.5
+
+# Downloads the pinned model revisions (hash-verified) into data/models/
+huggingface_hub==2.6.0

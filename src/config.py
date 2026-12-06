@@ -7,8 +7,10 @@ instead of failing later in an unrelated place.
 from pathlib import Path
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from src.security.api_keys import ApiKeyConfigurationError, load_api_key_records
 
 # Project root = the folder that contains `src/`. Computed, never hardcoded.
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -35,17 +37,92 @@ class Settings(BaseSettings):
     data_processed_dir: Path = Path("data/processed")
     data_vector_store_dir: Path = Path("data/vector_store")
 
+    # --- Models (run locally via ONNX Runtime; see docs/retrieval.md) --------------------------
+    data_models_dir: Path = Path("data/models")
+    # Pinned revisions make downloads reproducible and tamper-evident. Change both together.
+    embedding_model_id: str = "BAAI/bge-small-en-v1.5"
+    embedding_model_revision: str = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+    embedding_dimension: int = 384
+    embedding_max_tokens: int = 512
+    # Applied identically to documents and queries unless a model needs an asymmetric prefix.
+    embedding_text_prefix: str = ""
+    reranker_model_id: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    reranker_model_revision: str = "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+    reranker_max_tokens: int = 512
+
+    # --- Qdrant ------------------------------------------------------------------------------
+    qdrant_url: str = "http://localhost:6333"
+    qdrant_api_key: SecretStr | None = None
+    qdrant_collection: str = "knowledge_chunks"
+    qdrant_timeout_seconds: float = 10.0
+    qdrant_distance: Literal["cosine", "dot", "euclid"] = "cosine"
+
+    # --- Chunking and retrieval --------------------------------------------------------------
+    chunk_max_words: int = 180
+    chunk_overlap_words: int = 30
+    retrieval_candidate_k: int = 30  # candidates fetched from the vector store
+    rerank_candidate_limit: int = 20  # candidates sent to the cross-encoder
+    retrieval_final_k: int = 5  # evidence items returned
+    retrieval_min_similarity: float = 0.35  # embedding-similarity floor (cosine)
+    rerank_min_score: float = 0.0  # cross-encoder logit floor (NOT comparable to similarity)
+    rerank_fallback: Literal["embedding", "fail"] = "embedding"
+    rerank_fallback_min_similarity: float = 0.55  # stricter floor when the reranker is down
+    near_duplicate_threshold: float = 0.9  # word-shingle Jaccard above which chunks are dupes
+
+    # JSON array of API key records. Hashes only, never plaintext keys (see docs/security.md).
+    # Empty means no keys are configured, so every protected request is rejected (fail closed).
+    api_key_records: str = ""
+
+    @field_validator("api_key_records")
+    @classmethod
+    def validate_api_key_records(cls, value: str) -> str:
+        """Fail fast on malformed records. Error messages never include key material."""
+        try:
+            load_api_key_records(value)
+        except ApiKeyConfigurationError as error:
+            raise ValueError(str(error)) from None
+        return value
+
     @field_validator("log_level", mode="before")
     @classmethod
     def normalize_log_level(cls, value: object) -> object:
         """Accept 'info', 'Info', etc. by upper-casing before validation."""
         return value.upper() if isinstance(value, str) else value
 
-    @field_validator("data_source_dir", "data_processed_dir", "data_vector_store_dir")
+    @field_validator(
+        "data_source_dir", "data_processed_dir", "data_vector_store_dir", "data_models_dir"
+    )
     @classmethod
     def resolve_relative_to_project_root(cls, value: Path) -> Path:
         """Turn relative data paths into absolute paths under the project root."""
         return value if value.is_absolute() else (PROJECT_ROOT / value).resolve()
+
+    @model_validator(mode="after")
+    def validate_retrieval_settings(self) -> "Settings":
+        """Reject combinations that would silently weaken or break retrieval."""
+        positive = {
+            "embedding_dimension": self.embedding_dimension,
+            "embedding_max_tokens": self.embedding_max_tokens,
+            "reranker_max_tokens": self.reranker_max_tokens,
+            "chunk_max_words": self.chunk_max_words,
+            "retrieval_candidate_k": self.retrieval_candidate_k,
+            "rerank_candidate_limit": self.rerank_candidate_limit,
+            "retrieval_final_k": self.retrieval_final_k,
+        }
+        for name, value in positive.items():
+            if value < 1:
+                raise ValueError(f"{name} must be at least 1")
+        if self.qdrant_timeout_seconds <= 0:
+            raise ValueError("qdrant_timeout_seconds must be positive")
+        if not 0 <= self.chunk_overlap_words < self.chunk_max_words:
+            raise ValueError("chunk_overlap_words must be >= 0 and < chunk_max_words")
+        if not (
+            self.retrieval_final_k <= self.rerank_candidate_limit <= self.retrieval_candidate_k
+        ):
+            raise ValueError("require retrieval_final_k <= rerank_candidate_limit <= candidate_k")
+        if not 0 < self.near_duplicate_threshold <= 1:
+            raise ValueError("near_duplicate_threshold must be in (0, 1]")
+        return self
 
 
 def load_settings() -> Settings:

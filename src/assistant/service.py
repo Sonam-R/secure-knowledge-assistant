@@ -1,0 +1,247 @@
+"""Transport-neutral application service (the HTTP layer's contract).
+
+Each public method corresponds to one protected endpoint, takes the raw request headers plus
+validated-here inputs, and returns an ApiResponse with an HTTP status code. A web framework
+adapter only needs to pass `Authorization` through and serialize the response.
+
+Order of operations for every request: authenticate (401) -> validate input (400) -> authorize
+and execute -> map errors to generic responses. Authentication always happens first so that
+unauthenticated callers learn nothing about request validation or resources.
+"""
+
+import logging
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from http import HTTPStatus
+
+from src.assistant.conversations import ConversationStore
+from src.assistant.model import AssistantModel, ContextPassage, Message
+from src.ingestion.models import DocumentCatalog
+from src.retrieval.pipeline import (
+    EvidenceRetriever,
+    RetrievalOutcome,
+    RetrievalRequest,
+)
+from src.retrieval.retriever import SecureRetriever, validate_query
+from src.retrieval.tools import (
+    DocumentSectionResult,
+    DocumentTools,
+    SourcePage,
+    ToolCall,
+    ToolExecutor,
+)
+from src.security.audit import SecurityEvent, log_security_event
+from src.security.authentication import Authenticator
+from src.security.context import AuthContext
+from src.security.errors import (
+    AuthenticationError,
+    InternalSecurityError,
+    InvalidRequestError,
+    SecurityError,
+)
+from src.security.policy import can_access_document
+
+logger = logging.getLogger(__name__)
+
+ASK_ALLOWED_FIELDS = frozenset({"question", "conversation_id"})
+MAX_RETRIEVAL_ATTEMPTS = 3
+MAX_TOOL_CALLS = 3
+
+
+@dataclass(frozen=True)
+class ApiResponse:
+    status_code: int
+    body: dict[str, object]
+    headers: dict[str, str] = field(default_factory=dict)
+
+
+def _error_response(error: SecurityError) -> ApiResponse:
+    headers = {"WWW-Authenticate": "Bearer"} if isinstance(error, AuthenticationError) else {}
+    return ApiResponse(int(error.status_code), {"error": error.public_message}, headers)
+
+
+class KnowledgeAssistantService:
+    def __init__(
+        self,
+        *,
+        authenticator: Authenticator,
+        retriever: SecureRetriever,
+        tools: DocumentTools,
+        catalog: DocumentCatalog,
+        model: AssistantModel,
+        conversations: ConversationStore,
+        evidence_retriever: EvidenceRetriever | None = None,
+    ) -> None:
+        self._evidence_retriever = evidence_retriever
+        self._authenticator = authenticator
+        self._retriever = retriever
+        self._tools = tools
+        self._executor = ToolExecutor(tools)
+        self._catalog = catalog
+        self._model = model
+        self._conversations = conversations
+
+    # ----- endpoints -------------------------------------------------------------------------
+
+    def ask(self, headers: Mapping[str, str], body: object) -> ApiResponse:
+        return self._guarded(headers, lambda auth: self._ask(auth, body))
+
+    def get_document_section(
+        self, headers: Mapping[str, str], document_id: object, section_id: object
+    ) -> ApiResponse:
+        def handler(auth: AuthContext) -> dict[str, object]:
+            result: DocumentSectionResult = self._tools.get_document_section(
+                auth, document_id, section_id
+            )
+            return {
+                "document_id": result.document_id,
+                "section_id": result.section_id,
+                "title": result.title,
+                "text": result.text,
+            }
+
+        return self._guarded(headers, handler)
+
+    def list_sources(
+        self, headers: Mapping[str, str], page: object = 1, page_size: object = 20
+    ) -> ApiResponse:
+        def handler(auth: AuthContext) -> dict[str, object]:
+            result: SourcePage = self._tools.list_sources(auth, page, page_size)
+            return {
+                "sources": [
+                    {"document_id": s.document_id, "title": s.title, "source_name": s.source_name}
+                    for s in result.sources
+                ],
+                "total_count": result.total_count,
+                "page": result.page,
+                "page_size": result.page_size,
+            }
+
+        return self._guarded(headers, handler)
+
+    # ----- internals -------------------------------------------------------------------------
+
+    def _guarded(
+        self, headers: Mapping[str, str], handler: Callable[[AuthContext], dict[str, object]]
+    ) -> ApiResponse:
+        try:
+            auth = self._authenticator.authenticate(headers)
+            return ApiResponse(int(HTTPStatus.OK), handler(auth))
+        except SecurityError as error:
+            if error.status_code == HTTPStatus.BAD_REQUEST:
+                log_security_event(SecurityEvent.REQUEST_REJECTED, reason=error.reason)
+            return _error_response(error)
+        except Exception:
+            logger.exception("Unhandled error while serving a request")
+            return _error_response(InternalSecurityError("unhandled_error"))
+
+    def _ask(self, auth: AuthContext, body: object) -> dict[str, object]:
+        if not isinstance(body, Mapping) or set(body) - ASK_ALLOWED_FIELDS:
+            # Rejects client-supplied team/api_key/classification fields instead of ignoring them.
+            raise InvalidRequestError("unexpected_or_malformed_body")
+        question = validate_query(body.get("question"))
+
+        requested_conversation_id = body.get("conversation_id")
+        if requested_conversation_id is None:
+            conversation_id = self._conversations.create(auth)
+            history: Sequence[Message] = ()
+        else:
+            # Validates format (400) and ownership (404) before returning any history.
+            history = self._conversations.history(auth, requested_conversation_id)
+            conversation_id = str(requested_conversation_id)
+
+        passages, retrieval_outcome = self._retrieve_passages(auth, question)
+        tool_results = self._run_tool_calls(auth, question, passages)
+        answer = self._model.generate_answer(question, history, passages, tool_results)
+        if not isinstance(answer, str):
+            raise InternalSecurityError("model_returned_non_text")
+        self._conversations.append(auth, conversation_id, question, answer)
+
+        response: dict[str, object] = {
+            "answer": answer,
+            "conversation_id": conversation_id,
+            "sources": [_source_entry(p) for p in passages],
+        }
+        if retrieval_outcome is not None:
+            response["retrieval_outcome"] = retrieval_outcome.value
+        return response
+
+    def _retrieve_passages(
+        self, auth: AuthContext, question: str
+    ) -> tuple[list[ContextPassage], RetrievalOutcome | None]:
+        if self._evidence_retriever is not None:
+            return self._retrieve_evidence(self._evidence_retriever, auth, question)
+        return self._retrieve_keyword_passages(auth, question), None
+
+    def _retrieve_evidence(
+        self, retriever: EvidenceRetriever, auth: AuthContext, question: str
+    ) -> tuple[list[ContextPassage], RetrievalOutcome]:
+        """Version-aware, reranked retrieval. Retries only when evidence was insufficient."""
+        query = question
+        result = retriever.retrieve(auth, RetrievalRequest(query))
+        for attempt in range(1, MAX_RETRIEVAL_ATTEMPTS):
+            if result.outcome != RetrievalOutcome.INSUFFICIENT_EVIDENCE:
+                break
+            # The rewritten query is untrusted text; it gets the same context and validation.
+            query = self._model.rewrite_query(question, attempt)
+            result = retriever.retrieve(auth, RetrievalRequest(query))
+        passages = [
+            ContextPassage(e.document_id, e.section_id, e.title, e.text, e.version)
+            for e in result.evidence
+        ]
+        return passages, result.outcome
+
+    def _retrieve_keyword_passages(self, auth: AuthContext, question: str) -> list[ContextPassage]:
+        """Retrieve with retries/rewrites; every attempt uses the SAME server-issued context."""
+        query = question
+        for attempt in range(MAX_RETRIEVAL_ATTEMPTS):
+            sections = self._retriever.retrieve(auth, query)
+            passages: list[ContextPassage] = []
+            for section in sections:
+                record = self._catalog.get(section.document_id)
+                # Defense in depth: confirm against the server-side record before the text
+                # may enter the LLM context. Inconsistent records are dropped.
+                if record is None or not can_access_document(auth.team, record.classification):
+                    continue
+                passages.append(
+                    ContextPassage(
+                        record.document_id, section.section_id, record.title, section.text
+                    )
+                )
+            if passages or attempt == MAX_RETRIEVAL_ATTEMPTS - 1:
+                return passages
+            # The rewritten query is untrusted text; retrieve() re-validates it.
+            query = self._model.rewrite_query(question, attempt + 1)
+        return []
+
+    def _run_tool_calls(
+        self, auth: AuthContext, question: str, passages: Sequence[ContextPassage]
+    ) -> list[str]:
+        results: list[str] = []
+        proposed: Sequence[ToolCall] = self._model.propose_tool_calls(question, passages)
+        for call in list(proposed)[:MAX_TOOL_CALLS]:
+            try:
+                outcome = self._executor.execute(auth, call)
+            except SecurityError as error:
+                if error.status_code in (HTTPStatus.INTERNAL_SERVER_ERROR, HTTPStatus.UNAUTHORIZED):
+                    raise  # fail closed rather than continue with a broken security control
+                results.append(f"Tool error: {error.public_message}")
+                continue
+            results.append(_format_tool_result(outcome))
+        return results
+
+
+def _source_entry(passage: ContextPassage) -> dict[str, object]:
+    entry: dict[str, object] = {"document_id": passage.document_id, "title": passage.title}
+    if passage.version is not None:
+        entry["version"] = passage.version
+        entry["section_id"] = passage.section_id
+    return entry
+
+
+def _format_tool_result(outcome: object) -> str:
+    if isinstance(outcome, DocumentSectionResult):
+        return f"{outcome.title} / {outcome.section_id}: {outcome.text}"
+    if isinstance(outcome, SourcePage):
+        return "Sources: " + "; ".join(f"{s.title} ({s.source_name})" for s in outcome.sources)
+    return "Tool completed."
