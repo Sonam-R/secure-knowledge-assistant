@@ -1,0 +1,8 @@
+# Direct dependencies only (pip installs their sub-dependencies automatically).
+# Versions are pinned for reproducible installs. Tested on Python 3.13.
+
+# Loads and validates settings from environment variables / .env
+pydantic-settings==2.16.4
+
+# Test runner
+pytest==9.2.0
