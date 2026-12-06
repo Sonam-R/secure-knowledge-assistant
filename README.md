@@ -81,7 +81,10 @@ running its tests are skipped. To measure retrieval quality on the bundled synth
 
 ```bash
 python -m scripts.run_retrieval_eval            # writes evaluation/results.json
+python -m scripts.run_answer_eval --embedded    # Q01–Q35 answer + citation report
 ```
+
+See [docs/evaluation.md](docs/evaluation.md) for Q01–Q35 / Q36–Q44 / A01–A06 harness details.
 
 ## Configuration
 
@@ -130,10 +133,11 @@ src/
   api/               FastAPI adapter (POST /ask)
   mcp/               MCP adapter (three tools)
   application/       Service wiring from Settings
-scripts/             API key generation and the retrieval evaluation runner
+scripts/             API key generation and evaluation runners
 evaluation/          Synthetic corpus, questions and generated results
 docs/security.md     Authentication and authorization documentation
-docs/retrieval.md    Retrieval, reranking, versioning and evaluation documentation
+docs/retrieval.md    Retrieval, reranking and versioning
+docs/evaluation.md   Answer quality, refusal, attacks and chunking evaluation
 docker-compose.yml   Local Qdrant (development only)
 tests/               Automated tests (including tests/test_security_*.py)
 data/                Local documents and indexes (git-ignored contents)

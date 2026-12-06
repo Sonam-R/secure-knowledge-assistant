@@ -9,7 +9,7 @@ from enum import StrEnum
 from typing import TypedDict
 
 from src.assistant.model import Message
-from src.retrieval.pipeline import Evidence, RankingMethod, RetrievalOutcome
+from src.retrieval.pipeline import Evidence, RankingMethod, RetrievalOutcome, VersionSelector
 from src.security.context import AuthContext
 
 
@@ -41,6 +41,7 @@ class WorkflowState(TypedDict, total=False):
     principal_id: str
     auth_context: AuthContext  # server-issued; the only source of authorization
     history: tuple[Message, ...]
+    version_selector: VersionSelector
 
     # --- retrieval ---
     retrieval_query: str  # normalized original query, or the validated rewrite

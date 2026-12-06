@@ -292,7 +292,7 @@ def test_evaluation_has_zero_unauthorized_retrievals(evaluation_run):
 
     metrics = compute_metrics(results, index, 5)
 
-    assert metrics.questions == len(results) >= 30
+    assert metrics.questions == len(results) >= 44
     assert metrics.unauthorized_items == 0
     assert metrics.unauthorized_retrieval_rate == 0.0
 

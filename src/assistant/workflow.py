@@ -46,6 +46,7 @@ from src.retrieval.pipeline import (
     RetrievalOutcome,
     RetrievalRequest,
     RetrievalResult,
+    VersionSelector,
     normalize_query,
 )
 from src.security.audit import SecurityEvent, log_security_event
@@ -122,13 +123,19 @@ class GroundedAnswerWorkflow:
     # ----- public ------------------------------------------------------------------------------
 
     def run(
-        self, auth: AuthContext, question: object, history: Sequence[Message] = ()
+        self,
+        auth: AuthContext,
+        question: object,
+        history: Sequence[Message] = (),
+        *,
+        version_selector: VersionSelector | None = None,
     ) -> WorkflowResult:
         """Run the workflow once. Never raises: every failure becomes a refusal or error result."""
         initial: WorkflowState = {
             "original_query": question,
             "auth_context": auth,
             "history": tuple(history),
+            "version_selector": version_selector or VersionSelector(),
             "retrieval_attempts": 0,
             "rewrite_attempts": 0,
             "generation_attempts": 0,
@@ -230,7 +237,10 @@ class GroundedAnswerWorkflow:
     def _retrieve(self, state: WorkflowState) -> _Update:
         auth = state["auth_context"]
         try:
-            result = self._retriever.retrieve(auth, RetrievalRequest(state["retrieval_query"]))
+            selector = state.get("version_selector") or VersionSelector()
+            result = self._retriever.retrieve(
+                auth, RetrievalRequest(state["retrieval_query"], selector)
+            )
         except AuthenticationError:
             return {"refusal_reason": RefusalReason.UNAUTHORIZED}
         except InvalidRequestError:

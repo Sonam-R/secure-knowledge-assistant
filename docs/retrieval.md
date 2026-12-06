@@ -54,8 +54,12 @@ python -m pip install -r requirements.txt
 docker compose up -d qdrant                  # Qdrant 1.20.0 on 127.0.0.1:6333
 python -m scripts.run_retrieval_eval         # real models + Docker Qdrant, writes evaluation/results.json
 python -m scripts.run_retrieval_eval --embedded   # same, with embedded Qdrant (no Docker)
+python -m scripts.run_answer_eval --embedded # Q01–Q35 grounded-answer report (see evaluation.md)
 python -m pytest                             # tests run against BOTH embedded and the Docker server
 ```
+
+Answer-level evaluation (ground truth phrases, citations, refusals, attacks) is documented in
+[evaluation.md](evaluation.md).
 
 Models are downloaded on first use at pinned revisions into `data/models/` (git-ignored). If the
 Docker server is not running, tests parameterised on the server backend are skipped, not faked.
