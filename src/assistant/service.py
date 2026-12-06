@@ -16,6 +16,8 @@ from http import HTTPStatus
 
 from src.assistant.conversations import ConversationStore
 from src.assistant.model import AssistantModel, ContextPassage, Message
+from src.assistant.state import WorkflowResult, WorkflowStatus
+from src.assistant.workflow import GroundedAnswerWorkflow
 from src.ingestion.models import DocumentCatalog
 from src.retrieval.pipeline import (
     EvidenceRetriever,
@@ -71,8 +73,10 @@ class KnowledgeAssistantService:
         model: AssistantModel,
         conversations: ConversationStore,
         evidence_retriever: EvidenceRetriever | None = None,
+        workflow: GroundedAnswerWorkflow | None = None,
     ) -> None:
         self._evidence_retriever = evidence_retriever
+        self._workflow = workflow
         self._authenticator = authenticator
         self._retriever = retriever
         self._tools = tools
@@ -150,6 +154,11 @@ class KnowledgeAssistantService:
             history = self._conversations.history(auth, requested_conversation_id)
             conversation_id = str(requested_conversation_id)
 
+        if self._workflow is not None:
+            # Evidence-controlled path: one validated workflow replaces retrieve/tools/generate.
+            result = self._workflow.run(auth, question, history)
+            return self._grounded_response(auth, question, conversation_id, result)
+
         passages, retrieval_outcome = self._retrieve_passages(auth, question)
         tool_results = self._run_tool_calls(auth, question, passages)
         answer = self._model.generate_answer(question, history, passages, tool_results)
@@ -164,6 +173,32 @@ class KnowledgeAssistantService:
         }
         if retrieval_outcome is not None:
             response["retrieval_outcome"] = retrieval_outcome.value
+        return response
+
+    def _grounded_response(
+        self, auth: AuthContext, question: str, conversation_id: str, result: WorkflowResult
+    ) -> dict[str, object]:
+        if result.status == WorkflowStatus.ERROR:
+            # Generic 500 to the client; the specific code stays in the audit/log trail.
+            raise InternalSecurityError(result.reason or "workflow_error")
+        self._conversations.append(auth, conversation_id, question, result.answer)
+        response: dict[str, object] = {
+            "answer": result.answer,
+            "conversation_id": conversation_id,
+            "status": result.status.value,
+            "citations": [
+                {
+                    "marker": c.marker,
+                    "document_id": c.document_id,
+                    "title": c.title,
+                    "version": c.version,
+                    "section_id": c.section_id,
+                }
+                for c in result.citations
+            ],
+        }
+        if result.status == WorkflowStatus.REFUSED:
+            response["refusal_reason"] = result.reason
         return response
 
     def _retrieve_passages(

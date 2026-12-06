@@ -19,5 +19,11 @@ onnxruntime==1.23.2
 tokenizers==0.23.3
 numpy==2.5.5
 
+# --- Grounded-answer workflow (Milestone 4) --------------------------------------------------
+# State-machine runtime for the evidence-controlled answer workflow (explicit nodes, conditional
+# routing, bounded retries). Used in-process only: no checkpointer and no LangSmith tracing, so
+# AuthContext and document text never leave the process. See docs/workflow.md.
+langgraph==1.2.25
+
 # Downloads the pinned model revisions (hash-verified) into data/models/
 huggingface_hub==2.6.0

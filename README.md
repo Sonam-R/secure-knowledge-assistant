@@ -7,7 +7,9 @@ Retrieval-Augmented Generation (RAG), with security built in from the start.
 (API-key authentication, centralized team- and tenant-based authorization, secured tools; see
 [docs/security.md](docs/security.md)) there is now semantic retrieval with BGE embeddings, Qdrant
 native authorization filters, cross-encoder reranking, document versioning and a measured
-evaluation; see [docs/retrieval.md](docs/retrieval.md). There is no web server or real LLM yet.
+evaluation; see [docs/retrieval.md](docs/retrieval.md). A LangGraph workflow (opt-in on the service)
+answers only from sufficient authorized evidence, with one query rewrite and validated citations;
+see [docs/workflow.md](docs/workflow.md). There is no web server or real LLM yet.
 
 ## Requirements
 
