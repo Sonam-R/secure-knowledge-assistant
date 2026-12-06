@@ -8,6 +8,7 @@ from src.assistant.model import AssistantModel
 from src.assistant.service import KnowledgeAssistantService
 from src.assistant.workflow import GroundedAnswerWorkflow
 from src.config import Settings
+from src.ingestion.markdown_source import discover_markdown_files, populate_catalog_from_directory
 from src.ingestion.models import DocumentCatalog
 from src.retrieval.cache import AuthorizedResultCache
 from src.retrieval.factory import (
@@ -54,7 +55,10 @@ def build_knowledge_assistant_service(
     allow_model_download: bool = True,
 ) -> KnowledgeAssistantService:
     """Compose authentication, retrieval, tools, and optional grounded workflow."""
-    catalog = catalog or DocumentCatalog()
+    if catalog is None:
+        catalog = DocumentCatalog()
+        if discover_markdown_files(settings.data_source_dir):
+            populate_catalog_from_directory(catalog, settings.data_source_dir)
     if model is None:
         assistant_model = build_assistant_model(settings) or _UnconfiguredAssistantModel()
     else:

@@ -88,13 +88,17 @@ Authorization runs **inside** the vector query (native Qdrant payload filters) a
 **Run ingestion:**
 
 ```bash
-# Host Python (Qdrant via Compose)
+# Assignment Markdown (data/source/*.md) — recommended for submission
+python -m scripts.ingest_assignment --inventory
+python -m scripts.ingest_assignment --reset-collection --collection assignment_chunks
+# Set QDRANT_COLLECTION=assignment_chunks in .env for the API
+
+# Synthetic evaluation corpus (regression/eval only)
 docker compose up -d qdrant
 python -m scripts.ingest_corpus
-
-# Full stack
-docker compose run --rm api python -m scripts.ingest_corpus
 ```
+
+See [docs/assignment-ingestion.md](docs/assignment-ingestion.md).
 
 ### Retrieval
 
