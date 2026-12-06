@@ -15,6 +15,7 @@ from starlette.responses import JSONResponse
 from src.api.middleware import REQUEST_ID_HEADER, RequestContextMiddleware, RequestLimitsMiddleware
 from src.api.schemas import AskRequest, AskResponse, ErrorResponse, ask_question_max_length
 from src.application.wiring import build_knowledge_assistant_service
+from src.assistant.chat_model import llm_configured
 from src.assistant.service import ApiResponse, KnowledgeAssistantService
 from src.config import Settings, load_settings
 logger = logging.getLogger(__name__)
@@ -33,7 +34,9 @@ def create_app(
             else load_settings()
         )
     if service is None:
-        service = build_knowledge_assistant_service(settings, enable_workflow=False)
+        service = build_knowledge_assistant_service(
+            settings, enable_workflow=llm_configured(settings)
+        )
 
     app = FastAPI(
         title=settings.app_name,

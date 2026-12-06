@@ -86,6 +86,16 @@ class Settings(BaseSettings):
     mcp_port: int = 8090
     mcp_transport: Literal["stdio", "streamable-http"] = "stdio"
 
+    # --- LLM (Groq primary, Ollama fallback) -------------------------------------------------
+    groq_api_key: SecretStr | None = None
+    groq_chat_model: str = "llama-3.3-70b-versatile"
+    # OpenAI-compatible Ollama listen address (OpenAI shim under /v1).
+    llm_base_url: str = "http://127.0.0.1:11434/v1"
+    llm_api_key: SecretStr | None = None  # Ollama often uses the placeholder "ollama"
+    ollama_chat_model: str = "llama3.2"
+    llm_request_timeout_seconds: float = 60.0
+    llm_max_output_tokens: int = 1024
+
     @field_validator("api_key_records")
     @classmethod
     def validate_api_key_records(cls, value: str) -> str:
@@ -147,6 +157,10 @@ class Settings(BaseSettings):
             raise ValueError("api_port must be between 1 and 65535")
         if not 1 <= self.mcp_port <= 65535:
             raise ValueError("mcp_port must be between 1 and 65535")
+        if self.llm_request_timeout_seconds <= 0:
+            raise ValueError("llm_request_timeout_seconds must be positive")
+        if self.llm_max_output_tokens < 1:
+            raise ValueError("llm_max_output_tokens must be at least 1")
         return self
 
 

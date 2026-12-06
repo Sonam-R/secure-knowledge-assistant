@@ -10,6 +10,7 @@ unauthenticated callers learn nothing about request validation or resources.
 """
 
 import logging
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from http import HTTPStatus
@@ -33,7 +34,15 @@ from src.retrieval.tools import (
     ToolCall,
     ToolExecutor,
 )
-from src.security.audit import SecurityEvent, log_security_event
+from src.security.audit import (
+    AuditOutcome,
+    AuthorizationDecision,
+    SecurityEvent,
+    log_security_event,
+    monotonic_ms,
+    record_request_audit,
+)
+from src.security.request_context import get_or_create_request_id
 from src.security.authentication import Authenticator
 from src.security.context import AuthContext
 from src.security.errors import (
@@ -94,10 +103,20 @@ class KnowledgeAssistantService:
     # ----- endpoints -------------------------------------------------------------------------
 
     def ask(self, headers: Mapping[str, str], body: object) -> ApiResponse:
-        return self._guarded(headers, lambda auth: self._ask(auth, body))
+        return self._guarded(
+            headers,
+            lambda auth: self._ask(auth, body),
+            operation="ask",
+            query=_audit_field(body, "question"),
+        )
 
     def search_knowledge(self, headers: Mapping[str, str], body: object) -> ApiResponse:
-        return self._guarded(headers, lambda auth: self._search_knowledge(auth, body))
+        return self._guarded(
+            headers,
+            lambda auth: self._search_knowledge(auth, body),
+            operation="search_knowledge",
+            query=_audit_field(body, "query"),
+        )
 
     def get_document_section(
         self,
@@ -117,7 +136,7 @@ class KnowledgeAssistantService:
                 "text": result.text,
             }
 
-        return self._guarded(headers, handler)
+        return self._guarded(headers, handler, operation="get_document_section")
 
     def list_sources(
         self, headers: Mapping[str, str], page: object = 1, page_size: object = 20
@@ -134,24 +153,71 @@ class KnowledgeAssistantService:
                 "page_size": result.page_size,
             }
 
-        return self._guarded(headers, handler)
+        return self._guarded(headers, handler, operation="list_sources")
 
     # ----- internals -------------------------------------------------------------------------
 
     def _guarded(
-        self, headers: Mapping[str, str], handler: Callable[[AuthContext], dict[str, object]]
+        self,
+        headers: Mapping[str, str],
+        handler: Callable[[AuthContext], dict[str, object]],
+        *,
+        operation: str,
+        query: object = None,
     ) -> ApiResponse:
+        request_id = get_or_create_request_id()
+        started = time.perf_counter()
+        auth: AuthContext | None = None
         try:
             auth = self._authenticator.authenticate(headers)
             if self._rate_limiter is not None:
                 self._rate_limiter.check(auth)
-            return ApiResponse(int(HTTPStatus.OK), handler(auth))
+            payload = handler(auth)
+            record_request_audit(
+                operation=operation,
+                request_id=request_id,
+                duration_ms=monotonic_ms(started),
+                outcome=AuditOutcome.SUCCESS,
+                authorization=AuthorizationDecision.ALLOWED,
+                auth=auth,
+                query=query,
+            )
+            return ApiResponse(int(HTTPStatus.OK), payload)
         except SecurityError as error:
+            outcome, authorization = _audit_classification(error)
             if error.status_code == HTTPStatus.BAD_REQUEST:
                 log_security_event(SecurityEvent.REQUEST_REJECTED, reason=error.reason)
+            if isinstance(error, AuthenticationError):
+                log_security_event(SecurityEvent.AUTHENTICATION_FAILED, reason=error.reason)
+            elif authorization == AuthorizationDecision.DENIED:
+                log_security_event(
+                    SecurityEvent.ACCESS_DENIED,
+                    operation=operation,
+                    principal_id=auth.principal_id if auth else None,
+                )
+            record_request_audit(
+                operation=operation,
+                request_id=request_id,
+                duration_ms=monotonic_ms(started),
+                outcome=outcome,
+                authorization=authorization,
+                auth=auth,
+                error_code=error.reason,
+                query=query,
+            )
             return _error_response(error)
         except Exception:
             logger.exception("Unhandled error while serving a request")
+            record_request_audit(
+                operation=operation,
+                request_id=request_id,
+                duration_ms=monotonic_ms(started),
+                outcome=AuditOutcome.SYSTEM_FAILURE,
+                authorization=AuthorizationDecision.NOT_APPLICABLE,
+                auth=auth,
+                error_code="unhandled_error",
+                query=query,
+            )
             return _error_response(InternalSecurityError("unhandled_error"))
 
     def _ask(self, auth: AuthContext, body: object) -> dict[str, object]:
@@ -379,6 +445,28 @@ def _source_entry(passage: ContextPassage) -> dict[str, object]:
         entry["version"] = passage.version
         entry["section_id"] = passage.section_id
     return entry
+
+
+def _audit_field(body: object, field: str) -> object:
+    if isinstance(body, Mapping):
+        return body.get(field)
+    return None
+
+
+def _audit_classification(
+    error: SecurityError,
+) -> tuple[AuditOutcome, AuthorizationDecision]:
+    if isinstance(error, AuthenticationError):
+        return AuditOutcome.DENIED, AuthorizationDecision.DENIED
+    if isinstance(error, InvalidRequestError):
+        return AuditOutcome.VALIDATION_FAILURE, AuthorizationDecision.NOT_APPLICABLE
+    from src.security.errors import RateLimitExceededError, ResourceNotFoundError
+
+    if isinstance(error, ResourceNotFoundError):
+        return AuditOutcome.DENIED, AuthorizationDecision.DENIED
+    if isinstance(error, RateLimitExceededError):
+        return AuditOutcome.DENIED, AuthorizationDecision.DENIED
+    return AuditOutcome.SYSTEM_FAILURE, AuthorizationDecision.NOT_APPLICABLE
 
 
 def _format_tool_result(outcome: object) -> str:

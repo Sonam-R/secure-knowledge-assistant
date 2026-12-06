@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from src.assistant.conversations import ConversationStore
+from src.assistant.chat_model import build_assistant_model
 from src.assistant.model import AssistantModel
 from src.assistant.service import KnowledgeAssistantService
 from src.assistant.workflow import GroundedAnswerWorkflow
@@ -37,10 +38,9 @@ class _UnconfiguredAssistantModel:
 
 
 def build_authenticator(settings: Settings) -> Authenticator:
-    records = load_api_key_records(settings.api_key_records)
-    store: ApiKeyStore
     from src.security.api_keys import InMemoryApiKeyStore
 
+    records = load_api_key_records(settings.api_key_records)
     store = InMemoryApiKeyStore(records)
     return Authenticator(store)
 
@@ -55,7 +55,11 @@ def build_knowledge_assistant_service(
 ) -> KnowledgeAssistantService:
     """Compose authentication, retrieval, tools, and optional grounded workflow."""
     catalog = catalog or DocumentCatalog()
-    assistant_model = model or _UnconfiguredAssistantModel()
+    if model is None:
+        assistant_model = build_assistant_model(settings) or _UnconfiguredAssistantModel()
+    else:
+        assistant_model = model
+    use_workflow = enable_workflow and not isinstance(assistant_model, _UnconfiguredAssistantModel)
 
     client = build_qdrant_client(settings)
     embedder = build_embedder(settings, allow_download=allow_model_download)
@@ -68,7 +72,7 @@ def build_knowledge_assistant_service(
     tools = DocumentTools(catalog)
 
     workflow = None
-    if enable_workflow:
+    if use_workflow:
         workflow = GroundedAnswerWorkflow(evidence_retriever, assistant_model)
 
     rate_limiter = RateLimiter(

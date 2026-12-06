@@ -11,8 +11,8 @@ evaluation; see [docs/retrieval.md](docs/retrieval.md). A LangGraph workflow (op
 answers only from sufficient authorized evidence, with one query rewrite and validated citations;
 see [docs/workflow.md](docs/workflow.md). A FastAPI `POST /ask` endpoint and an MCP server (three
 tools) both call the same `KnowledgeAssistantService`; see [docs/api-mcp.md](docs/api-mcp.md).
-There is no hosted LLM provider wired in yet—use the grounded workflow with your own model
-implementation when deploying.
+Grounded answers use **Groq first**, then **Ollama** (OpenAI-compatible `/v1` APIs); see
+`.env.example` and `src/assistant/chat_model.py`.
 
 ## Requirements
 

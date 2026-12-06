@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Mapping
+from contextlib import contextmanager
 from http import HTTPStatus
-from typing import Any
+from typing import Any, Iterator
 
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
@@ -12,6 +14,7 @@ from starlette.requests import Request
 
 from src.assistant.service import ApiResponse, KnowledgeAssistantService
 from src.mcp.auth import ApiKeyTokenVerifier, resolve_tool_headers
+from src.security.request_context import bind_request_id, reset_request_id
 from src.security.authentication import Authenticator
 
 SEARCH_KNOWLEDGE_TOOL = "search_knowledge"
@@ -49,9 +52,10 @@ def create_mcp_server(
         description="Search the knowledge base and return authorized evidence passages with citations.",
     )
     async def search_knowledge(query: str) -> dict[str, Any]:
-        headers = _headers_for_context(mcp)
-        response = mcp._service.search_knowledge(headers, {"query": query})  # type: ignore[attr-defined]
-        return _tool_payload(response)
+        with _mcp_audit_scope():
+            headers = _headers_for_context(mcp)
+            response = mcp._service.search_knowledge(headers, {"query": query})  # type: ignore[attr-defined]
+            return _tool_payload(response)
 
     @mcp.tool(
         name=GET_DOCUMENT_SECTION_TOOL,
@@ -60,26 +64,37 @@ def create_mcp_server(
     async def get_document_section(
         document_id: str, section_id: str, version: int | None = None
     ) -> dict[str, Any]:
-        headers = _headers_for_context(mcp)
-        response = mcp._service.get_document_section(  # type: ignore[attr-defined]
-            headers, document_id, section_id, version
-        )
-        return _tool_payload(response)
+        with _mcp_audit_scope():
+            headers = _headers_for_context(mcp)
+            response = mcp._service.get_document_section(  # type: ignore[attr-defined]
+                headers, document_id, section_id, version
+            )
+            return _tool_payload(response)
 
     @mcp.tool(
         name=LIST_SOURCES_TOOL,
         description="List knowledge sources visible to the authenticated caller (paginated).",
     )
     async def list_sources(page: int = 1, page_size: int = 20) -> dict[str, Any]:
-        headers = _headers_for_context(mcp)
-        response = mcp._service.list_sources(headers, page, page_size)  # type: ignore[attr-defined]
-        return _tool_payload(response)
+        with _mcp_audit_scope():
+            headers = _headers_for_context(mcp)
+            response = mcp._service.list_sources(headers, page, page_size)  # type: ignore[attr-defined]
+            return _tool_payload(response)
 
     return mcp
 
 
 def list_registered_tool_names(mcp: FastMCP) -> set[str]:
     return {tool.name for tool in mcp._tool_manager.list_tools()}  # type: ignore[attr-defined]
+
+
+@contextmanager
+def _mcp_audit_scope() -> Iterator[None]:
+    token = bind_request_id(uuid.uuid4().hex)
+    try:
+        yield
+    finally:
+        reset_request_id(token)
 
 
 def _headers_for_context(mcp: FastMCP) -> Mapping[str, str]:

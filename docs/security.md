@@ -23,7 +23,8 @@ request ──► Authenticator ──► AuthContext ──► policy (single s
 | `src/security/context.py` | Immutable, server-issued `AuthContext` |
 | `src/security/policy.py` | Teams, classifications, **all** access decisions |
 | `src/security/errors.py` | Errors with fixed generic public messages and HTTP statuses |
-| `src/security/audit.py` | Allow-listed security-event logging |
+| `src/security/audit.py` | Structured JSON security audit + point-in-time signals |
+| `src/security/request_context.py` | Per-request correlation IDs (`contextvars`) |
 | `src/retrieval/vector_store.py` | Store protocol with a mandatory metadata filter; in-memory reference store |
 | `src/retrieval/retriever.py` | Pre-retrieval filtering, post-verification, fail-closed handling |
 | `src/retrieval/tools.py` | `get_document_section`, `list_sources`, `ToolExecutor` |
@@ -148,10 +149,22 @@ Both tools re-check authorization on every call, independently of retrieval.
 | Invalid request format, unknown body fields, bad pagination | 400 | `Invalid request.` |
 | Authorization control cannot be applied or verified, backend failure | 500 | `Internal error.` |
 
-Authentication runs before input validation, so unauthenticated callers learn nothing else. Public
-messages are fixed strings; internal reason codes go only to the audit log. Audit logging uses an
-allow-list of fields (`reason`, `principal_id`, `key_id`, `team`, `operation`, `status`). It never
-logs keys, document content, titles, IDs or questions.
+Authentication runs before input validation, so unauthenticated callers learn nothing else. Public messages are fixed strings; internal reason codes go only to the audit log.
+
+### Audit logging
+
+- **Operational logs** (`logging_config.py`): human-readable console lines for engineering.
+- **Security audit records** (`src/security/audit.py`): one JSON object per line on the
+  `src.security.audit` logger.
+- Each completed service operation emits `event_type=request_completed` with UTC ISO timestamp,
+  `request_id`, `operation`, `team`, `tenant_id`, `principal_id`, `key_id`, `outcome`,
+  `authorization`, `duration_ms`, optional sanitized `query_meta`, and internal `error_code`.
+- Point-in-time signals (`authentication_failed`, `access_denied`, …) use `event_type=security_signal`.
+- Queries are sanitized (control-character stripping, API-key/Bearer redaction, length cap). Document
+  text, embeddings, prompts, and secrets are never logged.
+- Correlation IDs are propagated with `contextvars` (HTTP `X-Request-Id`, MCP per-tool scope).
+- If JSON emission fails, a minimal fallback line is written to stderr and an in-process counter
+  increments (`audit_failure_count()`); requests still fail closed on auth errors.
 
 ## 9. Limitations and assumptions
 
@@ -195,6 +208,8 @@ python -m pytest tests/test_security_*.py -v
 | `tests/test_security_prompt_injection.py` | Attack prompts, injected documents, malicious tool calls |
 | `tests/test_security_isolation.py` | Cache, conversation, revocation and concurrency isolation |
 | `tests/test_security_ingestion_config.py` | Metadata validation, configuration, key script |
+| `tests/test_audit_logging.py` | JSON audit schema, sanitization, correlation, emit failures |
+| `tests/test_security_adversarial_office_hours.py` | Poisoned Office Hours section, indirect injection |
 
 Safe development configuration: run `python -m scripts.generate_api_key` for each test user and put
 the printed hash records in your git-ignored `.env`. Never commit `.env` or real keys.

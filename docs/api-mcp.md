@@ -69,6 +69,13 @@ curl -sS -X POST "http://127.0.0.1:8080/ask" \
 Limits (configurable in `src/config.py`): `API_MAX_REQUEST_BYTES`, `API_MAX_QUESTION_LENGTH`,
 `API_RATE_LIMIT_PER_MINUTE`.
 
+## LLM (grounded answers)
+
+When `GROQ_API_KEY` and/or `LLM_BASE_URL` (Ollama OpenAI shim) are set, `POST /ask` uses the
+grounded workflow. Completions call **Groq first**; on timeout, connection, or HTTP errors the
+client **falls back to Ollama** automatically. Tool proposals are not sent to the model on this
+path. See `src/assistant/chat_model.py` and `.env.example`.
+
 ## MCP server
 
 - **Run (stdio):** `python -m scripts.run_mcp` with `MCP_TRANSPORT=stdio`

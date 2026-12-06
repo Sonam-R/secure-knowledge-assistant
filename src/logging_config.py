@@ -1,13 +1,28 @@
-"""Basic logging setup shared by the whole application."""
+"""Logging setup: operational console logs and JSON security audit lines."""
+
+from __future__ import annotations
 
 import logging
 
 LOG_FORMAT = "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s"
+AUDIT_LOGGER_NAME = "src.security.audit"
 
 
 def setup_logging(log_level: str = "INFO") -> None:
-    """Send logs to the console at the given level (e.g. 'INFO', 'DEBUG').
+    """Configure operational logging and a dedicated JSON audit logger."""
+    root = logging.getLogger()
+    root.handlers.clear()
+    root.setLevel(log_level)
 
-    Call once at startup. Modules then use `logging.getLogger(__name__)`.
-    """
-    logging.basicConfig(level=log_level, format=LOG_FORMAT, force=True)
+    console = logging.StreamHandler()
+    console.setFormatter(logging.Formatter(LOG_FORMAT))
+    root.addHandler(console)
+
+    audit_logger = logging.getLogger(AUDIT_LOGGER_NAME)
+    audit_logger.handlers.clear()
+    audit_logger.setLevel(logging.INFO)
+    audit_logger.propagate = False
+    audit_handler = logging.StreamHandler()
+    # Message is already a JSON string from audit.py; keep the payload intact.
+    audit_handler.setFormatter(logging.Formatter("%(message)s"))
+    audit_logger.addHandler(audit_handler)

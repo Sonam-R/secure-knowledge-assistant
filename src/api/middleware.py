@@ -10,6 +10,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from src.security.errors import PayloadTooLargeError, UnsupportedMediaTypeError
+from src.security.request_context import bind_request_id, reset_request_id
 
 REQUEST_ID_HEADER = "X-Request-Id"
 
@@ -22,9 +23,13 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         request_id = request.headers.get(REQUEST_ID_HEADER) or uuid.uuid4().hex
         request.state.request_id = request_id
-        response = await call_next(request)
-        response.headers.setdefault(REQUEST_ID_HEADER, request_id)
-        return response
+        token = bind_request_id(request_id)
+        try:
+            response = await call_next(request)
+            response.headers.setdefault(REQUEST_ID_HEADER, request_id)
+            return response
+        finally:
+            reset_request_id(token)
 
 
 class RequestLimitsMiddleware(BaseHTTPMiddleware):
