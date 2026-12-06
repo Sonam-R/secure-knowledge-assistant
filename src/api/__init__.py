@@ -1,0 +1,1 @@
+"""REST API adapter for the shared knowledge service."""

@@ -2,7 +2,14 @@
 # Versions are pinned for reproducible installs. Tested on Python 3.13.
 
 # Loads and validates settings from environment variables / .env
+pydantic==2.11.7
 pydantic-settings==2.16.4
+
+# --- REST API and MCP (Milestone 5) --------------------------------------------------------
+fastapi==0.115.6
+uvicorn==0.34.0
+httpx==0.28.1
+mcp==1.12.4
 
 # Test runner
 pytest==9.2.0

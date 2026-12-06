@@ -23,6 +23,7 @@ from src.retrieval.pipeline import (
     EvidenceRetriever,
     RetrievalOutcome,
     RetrievalRequest,
+    normalize_query,
 )
 from src.retrieval.retriever import SecureRetriever, validate_query
 from src.retrieval.tools import (
@@ -42,12 +43,15 @@ from src.security.errors import (
     SecurityError,
 )
 from src.security.policy import can_access_document
+from src.security.rate_limit import RateLimiter
 
 logger = logging.getLogger(__name__)
 
 ASK_ALLOWED_FIELDS = frozenset({"question", "conversation_id"})
+SEARCH_ALLOWED_FIELDS = frozenset({"query"})
 MAX_RETRIEVAL_ATTEMPTS = 3
 MAX_TOOL_CALLS = 3
+REFUSAL_STATUS_NONE = "none"
 
 
 @dataclass(frozen=True)
@@ -74,9 +78,11 @@ class KnowledgeAssistantService:
         conversations: ConversationStore,
         evidence_retriever: EvidenceRetriever | None = None,
         workflow: GroundedAnswerWorkflow | None = None,
+        rate_limiter: RateLimiter | None = None,
     ) -> None:
         self._evidence_retriever = evidence_retriever
         self._workflow = workflow
+        self._rate_limiter = rate_limiter
         self._authenticator = authenticator
         self._retriever = retriever
         self._tools = tools
@@ -90,12 +96,19 @@ class KnowledgeAssistantService:
     def ask(self, headers: Mapping[str, str], body: object) -> ApiResponse:
         return self._guarded(headers, lambda auth: self._ask(auth, body))
 
+    def search_knowledge(self, headers: Mapping[str, str], body: object) -> ApiResponse:
+        return self._guarded(headers, lambda auth: self._search_knowledge(auth, body))
+
     def get_document_section(
-        self, headers: Mapping[str, str], document_id: object, section_id: object
+        self,
+        headers: Mapping[str, str],
+        document_id: object,
+        section_id: object,
+        version: object = None,
     ) -> ApiResponse:
         def handler(auth: AuthContext) -> dict[str, object]:
             result: DocumentSectionResult = self._tools.get_document_section(
-                auth, document_id, section_id
+                auth, document_id, section_id, version
             )
             return {
                 "document_id": result.document_id,
@@ -130,6 +143,8 @@ class KnowledgeAssistantService:
     ) -> ApiResponse:
         try:
             auth = self._authenticator.authenticate(headers)
+            if self._rate_limiter is not None:
+                self._rate_limiter.check(auth)
             return ApiResponse(int(HTTPStatus.OK), handler(auth))
         except SecurityError as error:
             if error.status_code == HTTPStatus.BAD_REQUEST:
@@ -169,6 +184,8 @@ class KnowledgeAssistantService:
         response: dict[str, object] = {
             "answer": answer,
             "conversation_id": conversation_id,
+            "citations": [_legacy_source_citation(p) for p in passages],
+            "refusal_status": REFUSAL_STATUS_NONE,
             "sources": [_source_entry(p) for p in passages],
         }
         if retrieval_outcome is not None:
@@ -182,6 +199,11 @@ class KnowledgeAssistantService:
             # Generic 500 to the client; the specific code stays in the audit/log trail.
             raise InternalSecurityError(result.reason or "workflow_error")
         self._conversations.append(auth, conversation_id, question, result.answer)
+        refusal_status = (
+            REFUSAL_STATUS_NONE
+            if result.status == WorkflowStatus.ANSWERED
+            else (result.reason or result.status.value)
+        )
         response: dict[str, object] = {
             "answer": result.answer,
             "conversation_id": conversation_id,
@@ -196,10 +218,84 @@ class KnowledgeAssistantService:
                 }
                 for c in result.citations
             ],
+            "refusal_status": refusal_status,
         }
         if result.status == WorkflowStatus.REFUSED:
             response["refusal_reason"] = result.reason
         return response
+
+    def _search_knowledge(self, auth: AuthContext, body: object) -> dict[str, object]:
+        if not isinstance(body, Mapping) or set(body) - SEARCH_ALLOWED_FIELDS:
+            raise InvalidRequestError("unexpected_or_malformed_body")
+        query = normalize_query(body.get("query"))
+        if self._evidence_retriever is not None:
+            result = self._evidence_retriever.retrieve(auth, RetrievalRequest(query))
+            authorized = [
+                item
+                for item in result.evidence
+                if can_access_document(auth.team, item.classification)
+            ]
+            if len(authorized) != len(result.evidence):
+                log_security_event(SecurityEvent.FAIL_CLOSED, reason="search_evidence_violation")
+                raise InternalSecurityError("search_evidence_violation")
+            citations = [
+                {
+                    "index": index,
+                    "document_id": item.document_id,
+                    "section_id": item.section_id,
+                    "title": item.title,
+                    "version": item.version,
+                    "chunk_id": item.chunk_id,
+                }
+                for index, item in enumerate(authorized, start=1)
+            ]
+            return {
+                "outcome": result.outcome.value,
+                "ranking_method": result.ranking_method.value if result.ranking_method else None,
+                "results": [
+                    {
+                        "document_id": item.document_id,
+                        "section_id": item.section_id,
+                        "title": item.title,
+                        "version": item.version,
+                        "text": item.text,
+                        "chunk_id": item.chunk_id,
+                        "source_name": item.source_name,
+                    }
+                    for item in authorized
+                ],
+                "citations": citations,
+            }
+
+        sections = self._retriever.retrieve(auth, query)
+        results: list[dict[str, object]] = []
+        citations = []
+        for index, section in enumerate(sections, start=1):
+            record = self._catalog.get(section.document_id)
+            if record is None or not can_access_document(auth.team, record.classification):
+                continue
+            entry = {
+                "document_id": record.document_id,
+                "section_id": section.section_id,
+                "title": record.title,
+                "version": record.version,
+                "text": section.text,
+                "chunk_id": section.chunk_id,
+                "source_name": record.source_name,
+            }
+            results.append(entry)
+            citations.append(
+                {
+                    "index": index,
+                    "document_id": record.document_id,
+                    "section_id": section.section_id,
+                    "title": record.title,
+                    "version": record.version,
+                    "chunk_id": section.chunk_id,
+                }
+            )
+        outcome = RetrievalOutcome.EVIDENCE_FOUND if results else RetrievalOutcome.INSUFFICIENT_EVIDENCE
+        return {"outcome": outcome.value, "ranking_method": None, "results": results, "citations": citations}
 
     def _retrieve_passages(
         self, auth: AuthContext, question: str
@@ -264,6 +360,17 @@ class KnowledgeAssistantService:
                 continue
             results.append(_format_tool_result(outcome))
         return results
+
+
+def _legacy_source_citation(passage: ContextPassage) -> dict[str, object]:
+    entry: dict[str, object] = {
+        "document_id": passage.document_id,
+        "title": passage.title,
+        "section_id": passage.section_id,
+    }
+    if passage.version is not None:
+        entry["version"] = passage.version
+    return entry
 
 
 def _source_entry(passage: ContextPassage) -> dict[str, object]:

@@ -3,13 +3,16 @@
 A Python application that will answer questions over private documents using
 Retrieval-Augmented Generation (RAG), with security built in from the start.
 
-**Current milestone: secure retrieval and reranking.** On top of the security boundary
+**Current milestone: REST API and MCP integration.** On top of the security boundary
 (API-key authentication, centralized team- and tenant-based authorization, secured tools; see
 [docs/security.md](docs/security.md)) there is now semantic retrieval with BGE embeddings, Qdrant
 native authorization filters, cross-encoder reranking, document versioning and a measured
 evaluation; see [docs/retrieval.md](docs/retrieval.md). A LangGraph workflow (opt-in on the service)
 answers only from sufficient authorized evidence, with one query rewrite and validated citations;
-see [docs/workflow.md](docs/workflow.md). There is no web server or real LLM yet.
+see [docs/workflow.md](docs/workflow.md). A FastAPI `POST /ask` endpoint and an MCP server (three
+tools) both call the same `KnowledgeAssistantService`; see [docs/api-mcp.md](docs/api-mcp.md).
+There is no hosted LLM provider wired in yet—use the grounded workflow with your own model
+implementation when deploying.
 
 ## Requirements
 
@@ -38,6 +41,15 @@ Edit `.env` if you want to change a setting. Never commit `.env` or put real sec
 ```bash
 python -m src.main
 ```
+
+### API and MCP
+
+```bash
+python -m scripts.run_api   # REST: POST /ask, Swagger at /docs
+python -m scripts.run_mcp   # MCP tools over stdio (or streamable HTTP via MCP_TRANSPORT)
+```
+
+See [docs/api-mcp.md](docs/api-mcp.md).
 
 Expected output (timestamp will differ):
 
@@ -90,6 +102,11 @@ Settings are read from environment variables, or from `.env` if present (environ
 | `EMBEDDING_MODEL_ID`    | No       | `BAAI/bge-small-en-v1.5`     | Local embedding model (revision pinned in config) |
 | `RERANKER_MODEL_ID`     | No       | `cross-encoder/ms-marco-MiniLM-L-6-v2` | Local cross-encoder                     |
 | `RETRIEVAL_*`, `RERANK_*` | No     | see `src/config.py`          | Candidate counts, thresholds, fallback           |
+| `API_HOST`, `API_PORT`    | No     | `127.0.0.1`, `8080`          | REST API bind address                            |
+| `API_MAX_REQUEST_BYTES`   | No     | `16384`                      | Maximum JSON body size                           |
+| `API_RATE_LIMIT_PER_MINUTE` | No   | `0` (disabled)               | Per-principal rate limit shared by API and MCP   |
+| `MCP_TRANSPORT`           | No     | `stdio`                      | `stdio` or `streamable-http`                     |
+| `MCP_HOST`, `MCP_PORT`    | No     | `127.0.0.1`, `8090`          | MCP HTTP transport bind address                  |
 
 Every retrieval setting and its default is listed in [docs/retrieval.md](docs/retrieval.md).
 
@@ -110,6 +127,9 @@ src/
   retrieval/         Embeddings, Qdrant store, reranking pipeline, evaluation, tools, cache
   security/          API keys, authentication, central authorization policy, audit logging
   assistant/         LLM interface, conversation isolation, transport-neutral service
+  api/               FastAPI adapter (POST /ask)
+  mcp/               MCP adapter (three tools)
+  application/       Service wiring from Settings
 scripts/             API key generation and the retrieval evaluation runner
 evaluation/          Synthetic corpus, questions and generated results
 docs/security.md     Authentication and authorization documentation

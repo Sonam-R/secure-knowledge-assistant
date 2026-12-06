@@ -47,3 +47,31 @@ class InternalSecurityError(SecurityError):
 
     status_code = HTTPStatus.INTERNAL_SERVER_ERROR
     public_message = "Internal error."
+
+
+class RateLimitExceededError(SecurityError):
+    """Too many requests for this principal (HTTP 429)."""
+
+    status_code = HTTPStatus.TOO_MANY_REQUESTS
+    public_message = "Too many requests."
+
+
+class PayloadTooLargeError(SecurityError):
+    """Request body exceeds the configured limit (HTTP 413)."""
+
+    status_code = HTTPStatus.REQUEST_ENTITY_TOO_LARGE
+    public_message = "Request too large."
+
+
+class UnsupportedMediaTypeError(SecurityError):
+    """Content-Type is not supported for this endpoint (HTTP 415)."""
+
+    status_code = HTTPStatus.UNSUPPORTED_MEDIA_TYPE
+    public_message = "Unsupported media type."
+
+
+class ServiceUnavailableError(SecurityError):
+    """A required dependency is temporarily unavailable (HTTP 503)."""
+
+    status_code = HTTPStatus.SERVICE_UNAVAILABLE
+    public_message = "Service temporarily unavailable."

@@ -73,6 +73,19 @@ class Settings(BaseSettings):
     # Empty means no keys are configured, so every protected request is rejected (fail closed).
     api_key_records: str = ""
 
+    # --- HTTP API (Milestone 5) --------------------------------------------------------------
+    api_host: str = "127.0.0.1"
+    api_port: int = 8080
+    api_max_request_bytes: int = 16_384
+    api_max_question_length: int = 2000  # must stay aligned with retrieval validate_query
+    api_rate_limit_per_minute: int = 0  # 0 = disabled
+    api_rate_limit_window_seconds: int = 60
+
+    # --- MCP server --------------------------------------------------------------------------
+    mcp_host: str = "127.0.0.1"
+    mcp_port: int = 8090
+    mcp_transport: Literal["stdio", "streamable-http"] = "stdio"
+
     @field_validator("api_key_records")
     @classmethod
     def validate_api_key_records(cls, value: str) -> str:
@@ -122,6 +135,18 @@ class Settings(BaseSettings):
             raise ValueError("require retrieval_final_k <= rerank_candidate_limit <= candidate_k")
         if not 0 < self.near_duplicate_threshold <= 1:
             raise ValueError("near_duplicate_threshold must be in (0, 1]")
+        if self.api_max_request_bytes < 256:
+            raise ValueError("api_max_request_bytes must be at least 256")
+        if self.api_max_question_length < 1:
+            raise ValueError("api_max_question_length must be at least 1")
+        if self.api_rate_limit_per_minute < 0:
+            raise ValueError("api_rate_limit_per_minute must be >= 0")
+        if self.api_rate_limit_window_seconds < 1:
+            raise ValueError("api_rate_limit_window_seconds must be at least 1")
+        if not 1 <= self.api_port <= 65535:
+            raise ValueError("api_port must be between 1 and 65535")
+        if not 1 <= self.mcp_port <= 65535:
+            raise ValueError("mcp_port must be between 1 and 65535")
         return self
 
 
