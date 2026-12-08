@@ -57,7 +57,9 @@ class Settings(BaseSettings):
     # --- Qdrant ------------------------------------------------------------------------------
     qdrant_url: str = "http://localhost:6333"
     qdrant_api_key: SecretStr | None = None
-    qdrant_collection: str = "knowledge_chunks"
+    qdrant_collection: str = "assignment_chunks"
+    # Synthetic evaluation corpus (scripts.ingest_corpus); kept separate from assignment_chunks.
+    evaluation_qdrant_collection: str = "knowledge_chunks"
     qdrant_timeout_seconds: float = 10.0
     qdrant_distance: Literal["cosine", "dot", "euclid"] = "cosine"
 

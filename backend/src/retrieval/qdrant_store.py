@@ -205,6 +205,25 @@ class QdrantVectorStore:
         except Exception as error:
             raise VectorStoreError("vector store request failed") from error
 
+    def sample_document_ids(self, limit: int = 512) -> set[str]:
+        """Distinct document_id values from a scroll sample (alignment / drift checks)."""
+        try:
+            points, _ = self._client.scroll(
+                self._collection,
+                limit=limit,
+                with_payload=[DOCUMENT_ID_PAYLOAD_KEY],
+            )
+        except Exception as error:
+            raise VectorStoreError("vector store request failed") from error
+        ids: set[str] = set()
+        for point in points:
+            if not point.payload:
+                continue
+            raw = point.payload.get(DOCUMENT_ID_PAYLOAD_KEY)
+            if isinstance(raw, str) and raw:
+                ids.add(raw)
+        return ids
+
     # ----- VectorStore contract ----------------------------------------------------------------
 
     def add_sections(self, sections: list[IndexedSection]) -> None:

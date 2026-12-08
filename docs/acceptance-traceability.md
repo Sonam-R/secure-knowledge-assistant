@@ -142,7 +142,7 @@ Latest full-suite result on this branch: **705 passed**, 1 skipped (~511s).
 
 ## Architectural risks (not FAIL, but submission notes)
 
-1. **Runtime API catalog empty** — Retrieval uses Qdrant payloads; `list_sources` / `get_document_section` need catalog population for full tool fidelity after restart. Demos use ingestion in-process in tests; production path should document catalog hydration or persist catalog.
+1. **Runtime API catalog vs index** — Catalog is hydrated from `data/source/*.md` at startup (`wiring.py`); `verify_assignment_index_alignment` fails fast if `QDRANT_COLLECTION` is empty or holds only the synthetic eval corpus while assignment sources are present. Run `scripts.ingest_assignment` into `assignment_chunks`.
 2. **Synthetic-only metrics** — Committed eval numbers are not claims about assignment PDFs.
 3. **Ollama from API container** — `LLM_BASE_URL=127.0.0.1` does not reach host; use Groq or `host.docker.internal` (README limitations).
 

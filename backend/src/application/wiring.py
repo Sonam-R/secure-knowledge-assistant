@@ -7,6 +7,7 @@ from src.assistant.chat_model import build_assistant_model
 from src.assistant.model import AssistantModel
 from src.assistant.service import KnowledgeAssistantService
 from src.assistant.workflow import GroundedAnswerWorkflow
+from src.application.index_alignment import verify_assignment_index_alignment
 from src.config import Settings
 from src.ingestion.markdown_source import discover_markdown_files, populate_catalog_from_directory
 from src.ingestion.models import DocumentCatalog
@@ -53,12 +54,19 @@ def build_knowledge_assistant_service(
     catalog: DocumentCatalog | None = None,
     enable_workflow: bool = True,
     allow_model_download: bool = True,
+    verify_index_alignment: bool = True,
 ) -> KnowledgeAssistantService:
     """Compose authentication, retrieval, tools, and optional grounded workflow."""
+    load_report = None
     if catalog is None:
         catalog = DocumentCatalog()
         if discover_markdown_files(settings.data_source_dir):
-            populate_catalog_from_directory(catalog, settings.data_source_dir)
+            load_report = populate_catalog_from_directory(catalog, settings.data_source_dir)
+            if load_report.rejected_files:
+                path, reason = load_report.rejected_files[0]
+                raise RuntimeError(
+                    f"Assignment source {path.name} failed validation: {reason}"
+                )
     if model is None:
         assistant_model = build_assistant_model(settings) or _UnconfiguredAssistantModel()
     else:
@@ -68,6 +76,14 @@ def build_knowledge_assistant_service(
     client = build_qdrant_client(settings)
     embedder = build_embedder(settings, allow_download=allow_model_download)
     store = build_vector_store(settings, client, embedder)
+    if verify_index_alignment and catalog is not None:
+        verify_assignment_index_alignment(
+            settings,
+            store,
+            catalog,
+            source_dir=settings.data_source_dir,
+            load_report=load_report,
+        )
     reranker = build_reranker(settings, allow_download=allow_model_download)
 
     retrieval_cache: AuthorizedResultCache = AuthorizedResultCache(classification_of_section)

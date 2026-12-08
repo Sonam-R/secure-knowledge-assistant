@@ -6,6 +6,7 @@ import argparse
 import os
 import sys
 
+from src.application.index_alignment import verify_assignment_index_alignment
 from src.config import load_settings
 from src.ingestion.markdown_source import populate_catalog_from_directory
 from src.ingestion.models import DocumentCatalog
@@ -40,13 +41,21 @@ def main(argv: list[str] | None = None) -> int:
     client = build_qdrant_client(settings)
     embedder = build_embedder(settings)
     store = build_vector_store(settings, client, embedder)
-    if hasattr(store, "count") and store.count() == 0:
-        print("Collection is empty; run scripts.ingest_assignment first.", file=sys.stderr)
-        return 1
 
     catalog = DocumentCatalog()
     source_dir = settings.data_source_dir
-    populate_catalog_from_directory(catalog, source_dir)
+    load_report = populate_catalog_from_directory(catalog, source_dir)
+    try:
+        verify_assignment_index_alignment(
+            settings,
+            store,
+            catalog,
+            source_dir=source_dir,
+            load_report=load_report,
+        )
+    except Exception as error:
+        print(str(error), file=sys.stderr)
+        return 1
     retriever = build_evidence_retriever(
         settings, store, build_reranker(settings), catalog=catalog
     )

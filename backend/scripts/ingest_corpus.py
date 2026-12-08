@@ -48,6 +48,9 @@ def main(argv: list[str] | None = None) -> int:
 
     os.environ.setdefault("APP_ENV", "development")
     settings = load_settings()
+    settings = settings.model_copy(
+        update={"qdrant_collection": settings.evaluation_qdrant_collection}
+    )
     embedder = build_embedder(settings)
     client = build_qdrant_client(settings)
     store = build_vector_store(settings, client, embedder)
