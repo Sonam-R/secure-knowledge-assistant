@@ -12,15 +12,19 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.security.api_keys import ApiKeyConfigurationError, load_api_key_records
 
-# Project root = the folder that contains `src/`. Computed, never hardcoded.
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+# Backend root = folder that contains `src/` (the `backend/` package in the monorepo).
+BACKEND_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = BACKEND_ROOT.parent
+# Backward-compatible alias used across scripts and tests.
+PROJECT_ROOT = BACKEND_ROOT
 
 
 class Settings(BaseSettings):
     """All configuration for the application. Field names map to env vars (case-insensitive)."""
 
     model_config = SettingsConfigDict(
-        env_file=PROJECT_ROOT / ".env",
+        # Monorepo: load repo-root `.env` first, then `backend/.env`.
+        env_file=(REPO_ROOT / ".env", BACKEND_ROOT / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -32,7 +36,7 @@ class Settings(BaseSettings):
     app_name: str = "Secure Knowledge Assistant"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
-    # Data folders. Relative paths are resolved against PROJECT_ROOT.
+    # Data folders. Relative paths are resolved against BACKEND_ROOT.
     data_source_dir: Path = Path("data/source")
     data_processed_dir: Path = Path("data/processed")
     data_vector_store_dir: Path = Path("data/vector_store")
@@ -80,6 +84,8 @@ class Settings(BaseSettings):
     api_max_question_length: int = 2000  # must stay aligned with retrieval validate_query
     api_rate_limit_per_minute: int = 0  # 0 = disabled
     api_rate_limit_window_seconds: int = 60
+    # Comma-separated browser origins allowed to call the API (e.g. local Next.js). Empty = no CORS.
+    api_cors_origins: str = ""
 
     # --- MCP server --------------------------------------------------------------------------
     mcp_host: str = "127.0.0.1"
@@ -118,7 +124,7 @@ class Settings(BaseSettings):
     @classmethod
     def resolve_relative_to_project_root(cls, value: Path) -> Path:
         """Turn relative data paths into absolute paths under the project root."""
-        return value if value.is_absolute() else (PROJECT_ROOT / value).resolve()
+        return value if value.is_absolute() else (BACKEND_ROOT / value).resolve()
 
     @model_validator(mode="after")
     def validate_retrieval_settings(self) -> "Settings":

@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
+from src.config import Settings
 from src.assistant.conversations import ConversationStore
 from src.assistant.service import KnowledgeAssistantService
 from src.assistant.workflow import GroundedAnswerWorkflow
@@ -22,6 +23,23 @@ from tests.test_grounded_workflow import QUESTION, ScriptedAnswerModel, Scripted
 def api_client(world: World) -> TestClient:
     app = create_app(service=world.service)
     return TestClient(app)
+
+
+def test_cors_allows_configured_origin(world: World):
+    settings = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        app_env="development",
+        api_cors_origins="http://localhost:3000",
+    )
+    client = TestClient(create_app(settings=settings, service=world.service))
+    response = client.options(
+        "/ask",
+        headers={
+            "Origin": "http://localhost:3000",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert response.headers.get("access-control-allow-origin") == "http://localhost:3000"
 
 
 def test_health_does_not_require_authentication(api_client: TestClient):

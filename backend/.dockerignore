@@ -12,10 +12,12 @@ __pycache__/
 .ruff_cache/
 
 # Generated data and models (mount at runtime or download in-container)
+data/*
+!data/source/
+!data/source/*.md
 data/processed/
 data/vector_store/
 data/models/
-data/source/
 
 # Version control and editor artifacts
 .git/

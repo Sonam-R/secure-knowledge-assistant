@@ -146,6 +146,17 @@ Enabled when an LLM is configured (`GROQ_API_KEY` and/or Ollama `LLM_BASE_URL`).
 
 ---
 
+## Repository layout
+
+| Path | Role |
+| --- | --- |
+| `backend/` | Python API, ingestion, tests (`src/`, `scripts/`, `data/`) |
+| `frontend/` | Next.js chat UI (`npm run dev` → http://localhost:3000) |
+| `docs/` | Architecture and security documentation |
+| `docker-compose.yml` | Qdrant + API (build context `backend/`) |
+
+Environment: copy `backend/.env.example` to **`.env` in the repo root`** (or `backend/.env`).
+
 ## Setup and usage
 
 ### 1. Clone and configure
@@ -154,12 +165,13 @@ Enabled when an LLM is configured (`GROQ_API_KEY` and/or Ollama `LLM_BASE_URL`).
 git clone <repository-url>
 cd secure-knowledge-assistant
 
+cd backend
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 python -m pip install -r requirements.txt
 
-cp .env.example .env
-# Edit .env: APP_ENV, API_KEY_RECORDS, GROQ_API_KEY (recommended for /ask demos)
+cp .env.example ../.env
+# Edit ../.env: APP_ENV, API_KEY_RECORDS, GROQ_API_KEY (recommended for /ask demos)
 ```
 
 Never commit `.env`. Never put real secrets in `.env.example`.
@@ -170,20 +182,23 @@ Never commit `.env`. Never put real secrets in `.env.example`.
 docker compose config          # validate
 docker compose up -d --build   # Qdrant + API
 curl -s http://127.0.0.1:8080/health
-docker compose run --rm api python -m scripts.ingest_corpus
+docker compose run --rm api python -m scripts.ingest_assignment --reset-collection --collection assignment_chunks
 ```
 
 - **Qdrant:** `http://127.0.0.1:6333` (localhost only)
 - **API:** `http://127.0.0.1:8080` — Swagger at `/docs`
-- **Models:** cached in `./data/models` (mounted into the API container)
-- **Vectors:** persisted in `./data/vector_store/qdrant`
+- **Models:** cached in `backend/data/models` (mounted into the API container)
+- **Vectors:** persisted in `backend/data/vector_store/qdrant`
+- **Web UI:** `cd frontend && npm install && npm run dev` (set `API_CORS_ORIGINS` in `.env`)
 
 Inside Compose, the API uses `QDRANT_URL=http://qdrant:6333` and `API_HOST=0.0.0.0`.
 
 ### 3. Host Python (development)
 
+From `backend/` with venv activated:
+
 ```bash
-docker compose up -d qdrant     # vector DB only
+docker compose up -d qdrant     # from repo root — vector DB only
 python -m scripts.run_api       # REST on API_HOST:API_PORT (default 127.0.0.1:8080)
 python -m scripts.run_mcp       # MCP stdio
 python -m src.main              # foundation startup check
@@ -305,28 +320,16 @@ Settings load from the environment with optional `.env` (env vars win). See `.en
 ## Project structure
 
 ```
-src/
-  config.py              Settings
-  main.py                Entry smoke
-  ingestion/             Validate, chunk, catalog, ingest
-  retrieval/             Embeddings, Qdrant, rerank, evaluation, tools
-  security/              API keys, auth, policy, audit
-  assistant/             LLM, workflow, service
-  api/                   FastAPI
-  mcp/                   MCP adapter
-  application/           Wiring from Settings
-scripts/
-  run_api.py             Uvicorn
-  run_mcp.py             MCP server
-  ingest_corpus.py       Load evaluation (or custom) corpus into Qdrant
-  run_retrieval_eval.py  Retrieval metrics
-  run_answer_eval.py     Answer quality batch report
-  generate_api_key.py    Key generation
-evaluation/              Corpus, questions, results JSON
+backend/
+  src/                   Application code (api, ingestion, retrieval, security, …)
+  scripts/               run_api, ingest_assignment, evaluation runners
+  tests/                 Pytest suite
+  evaluation/            Synthetic eval corpus and results
+  data/                  Assignment Markdown, models, vector store
+  Dockerfile
+frontend/                Next.js chat UI
 docs/                    Security, retrieval, workflow, API, evaluation, demo
-Dockerfile               API image (non-root)
-docker-compose.yml       Qdrant + API
-tests/                   Unit, integration, security, evaluation suites
+docker-compose.yml       Qdrant + API (build context: backend/)
 ```
 
 ---

@@ -1,24 +1,32 @@
 # Environment variables and secrets
 .env
 .env.*
-!.env.example
+!backend/.env.example
 
 # Python virtual environment
 .venv/
+backend/.venv/
 
 # Python cache
 __pycache__/
 *.py[cod]
 .pytest_cache/
+backend/**/__pycache__/
 
 # Generated data
-data/processed/
-data/vector_store/
+backend/data/processed/
+backend/data/vector_store/
 
 # Logs
 *.log
 
 # Mac system files
 .DS_Store
+
+# Next.js frontend
+frontend/node_modules/
+frontend/.next/
+frontend/.env.local
+
 # Downloaded ML model files
-data/models/
+backend/data/models/

@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 from pydantic import ValidationError
 from starlette.responses import JSONResponse
@@ -59,6 +60,15 @@ def create_app(
         max_bytes=settings.api_max_request_bytes,
         json_paths=frozenset({ASK_PATH}),
     )
+    cors_origins = _parse_cors_origins(settings.api_cors_origins)
+    if cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=cors_origins,
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type", REQUEST_ID_HEADER],
+        )
 
     @app.exception_handler(RequestValidationError)
     async def validation_error_handler(
@@ -153,6 +163,10 @@ def create_app(
 
     app.openapi = custom_openapi  # type: ignore[method-assign]
     return app
+
+
+def _parse_cors_origins(value: str) -> list[str]:
+    return [origin.strip() for origin in value.split(",") if origin.strip()]
 
 
 def _get_service(request: Request) -> KnowledgeAssistantService:
