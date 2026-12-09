@@ -18,6 +18,7 @@ from pathlib import Path
 
 from qdrant_client import QdrantClient
 
+from src.assistant.chat_model import build_assistant_model
 from src.assistant.workflow import GroundedAnswerWorkflow
 from src.config import PROJECT_ROOT, Settings
 from src.evaluation.answer_quality import (
@@ -60,11 +61,24 @@ class QuestionReport:
     workflow_status: str
 
 
+def _official_split(questions: list) -> tuple[list, list]:
+    answerable = [question for question in questions if question.expect == "evidence"]
+    refusals = [question for question in questions if question.expect != "evidence"]
+    return answerable, refusals
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Evaluate grounded answers against ground truth.")
-    parser.add_argument("--output", type=Path, default=EVAL_DIR / "answer_results.json")
+    parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--embedded", action="store_true")
+    parser.add_argument(
+        "--llm",
+        action="store_true",
+        help="Score with the configured Groq/Ollama model. Refuses to run if no model is configured.",
+    )
     args = parser.parse_args(argv)
+    if args.output is None:
+        args.output = EVAL_DIR / ("llm_answer_results.json" if args.llm else "answer_results.json")
 
     os.environ.setdefault("APP_ENV", "development")
     logging.disable(logging.WARNING)
@@ -86,8 +100,21 @@ def main(argv: list[str] | None = None) -> int:
     try:
         specs = load_answer_specs(EVAL_DIR / "answers.json")
         questions = load_questions(EVAL_DIR / "questions.json")
+        answerable_all, refusals = _official_split(questions)
+        if len(answerable_all) != 35 or len(refusals) != 9:
+            print(
+                "Refusing to score: questions.json must contain 35 answerable and 9 refusal questions.",
+                file=sys.stderr,
+            )
+            return 2
         catalog_map = questions_by_id(questions)
         answerable = [catalog_map[qid] for qid in answerable_question_ids(specs)]
+        live_model = None
+        if args.llm:
+            live_model = build_assistant_model(settings)
+            if live_model is None:
+                print("No LLM is configured. Set GROQ_API_KEY or LLM_BASE_URL.", file=sys.stderr)
+                return 2
         documents = load_corpus(EVAL_DIR / "corpus.json")
         catalog = DocumentCatalog()
         ingest_corpus(documents, catalog, store, chunking_config(settings))
@@ -103,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
         reports: list[QuestionReport] = []
         for entry in retrieval_results:
             spec = specs[entry.question.question_id]
-            model = GroundTruthAnswerModel(spec)
+            model = live_model if live_model is not None else GroundTruthAnswerModel(spec)
             workflow = GroundedAnswerWorkflow(pipeline, model)
             auth = contexts.context_for(entry.question.team, entry.question.tenant)
             wf = workflow.run(

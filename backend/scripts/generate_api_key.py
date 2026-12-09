@@ -14,7 +14,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 
 from src.security.api_keys import ApiKeyConfigurationError, generate_api_key
-from src.security.policy import DEFAULT_TENANT_ID, InvalidTenantError, Team
+from src.security.policy import DOCUMENTED_TENANT_ID, InvalidTenantError, Team
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -22,7 +22,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--principal", required=True, help="Stable identity, e.g. 'alice'")
     parser.add_argument("--team", required=True, choices=[team.value for team in Team])
     parser.add_argument(
-        "--tenant", default=DEFAULT_TENANT_ID, help="Tenant slug (default: default)"
+        "--tenant",
+        default=DOCUMENTED_TENANT_ID,
+        help=f"Tenant slug (default: {DOCUMENTED_TENANT_ID}; must match ingested documents)",
     )
     parser.add_argument("--expires-in-days", type=int, default=None)
     args = parser.parse_args(argv)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextvars
+import os
 from collections.abc import Mapping
 
 from mcp.server.auth.provider import AccessToken
@@ -18,6 +19,8 @@ _trusted_headers: contextvars.ContextVar[Mapping[str, str] | None] = contextvars
 )
 
 _MCP_SCOPE = "mcp"
+# Process environment for stdio transport only. Never read from tool arguments.
+STDIO_API_KEY_ENV = "SKA_API_KEY"
 
 
 class ApiKeyTokenVerifier:
@@ -50,6 +53,21 @@ def reset_trusted_headers(token: contextvars.Token) -> None:
     _trusted_headers.reset(token)
 
 
+def headers_from_stdio_environment() -> dict[str, str]:
+    """Credential for a stdio MCP process, supplied by the client that launched the server.
+
+    HTTP requests must not fall through to this value. Tool arguments are never consulted.
+    """
+    raw = os.environ.get(STDIO_API_KEY_ENV, "").strip()
+    if not raw:
+        return {}
+    if raw.lower().startswith(f"{BEARER_SCHEME} "):
+        header = raw
+    else:
+        header = f"{BEARER_SCHEME.title()} {raw}"
+    return {AUTHORIZATION_HEADER: header}
+
+
 def resolve_tool_headers(request: Request | None) -> Mapping[str, str]:
     """Derive Authorization headers for a tool call without trusting tool arguments."""
     if request is not None:
@@ -59,10 +77,12 @@ def resolve_tool_headers(request: Request | None) -> Mapping[str, str]:
         )
         if auth_header:
             return {AUTHORIZATION_HEADER: auth_header}
+        # An HTTP request without a bearer token fails closed, even if stdio env is set.
+        return {}
     bound = _trusted_headers.get()
     if bound is not None:
         return bound
-    return {}
+    return headers_from_stdio_environment()
 
 
 def trusted_auth_context(authenticator: Authenticator, headers: Mapping[str, str]) -> AuthContext:

@@ -125,7 +125,8 @@ See [docs/retrieval.md](docs/retrieval.md) for thresholds and metrics.
 Generate a key (plaintext shown **once**):
 
 ```bash
-python -m scripts.generate_api_key --principal demo --team general --tenant acme
+python -m scripts.generate_api_key --principal demo --team general
+# default tenant is acme, matching assignment ingestion (KNOWLEDGE_TENANT_ID)
 ```
 
 Add the printed JSON object to `API_KEY_RECORDS` in `.env`, then restart the API.

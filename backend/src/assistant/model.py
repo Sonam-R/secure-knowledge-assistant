@@ -44,4 +44,6 @@ class AssistantModel(Protocol):
         history: Sequence[Message],
         passages: Sequence[ContextPassage],
         tool_results: Sequence[str],
+        *,
+        repair_hint: str | None = None,
     ) -> str: ...

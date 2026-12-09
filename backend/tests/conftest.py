@@ -85,7 +85,10 @@ class ScriptedModel:
         history: Sequence[Message],
         passages: Sequence[ContextPassage],
         tool_results: Sequence[str],
+        *,
+        repair_hint: str | None = None,
     ) -> str:
+        _ = repair_hint
         self.seen_passages.append(list(passages))
         self.seen_tool_results.append(list(tool_results))
         self.seen_history.append(tuple(history))

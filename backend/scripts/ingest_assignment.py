@@ -99,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"No Markdown files under {source_dir}", file=sys.stderr)
         return 1
 
-    report = load_assignment_markdown(source_dir)
+    report = load_assignment_markdown(source_dir, tenant_id=settings.knowledge_tenant_id)
     _print_inventory(report)
 
     dupes = duplicate_document_keys(report.accepted_documents)

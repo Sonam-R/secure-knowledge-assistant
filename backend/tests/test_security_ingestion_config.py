@@ -97,6 +97,23 @@ def test_settings_default_to_no_keys_which_fails_closed(settings_environment):
     assert Settings().api_key_records == ""
 
 
+def test_settings_accept_team_env_api_keys(settings_environment, capsys):
+    assert generate_key_main(["--principal", "hr-user", "--team", "hr"]) == 0
+    hr_plaintext = capsys.readouterr().out.splitlines()[1].strip()
+    assert generate_key_main(["--principal", "fin-user", "--team", "finance"]) == 0
+    fin_plaintext = capsys.readouterr().out.splitlines()[1].strip()
+    assert generate_key_main(["--principal", "all-user", "--team", "general"]) == 0
+    all_plaintext = capsys.readouterr().out.splitlines()[1].strip()
+
+    settings_environment.setenv("HR_API_KEY", hr_plaintext)
+    settings_environment.setenv("FINANCE_API_KEY", fin_plaintext)
+    settings_environment.setenv("ALL_API_KEY", all_plaintext)
+
+    records = Settings()._resolved_api_key_records()
+    teams = {record.team for record in records}
+    assert teams == {Team.HR, Team.FINANCE, Team.GENERAL}
+
+
 def test_settings_reject_malformed_key_records_without_echoing_the_value(settings_environment):
     settings_environment.setenv("API_KEY_RECORDS", '[{"key_id": "x", "team": "admin"}]')
 
@@ -123,6 +140,12 @@ def test_settings_accept_hashed_records(settings_environment, capsys):
     assert parsed is not None
     assert parsed.secret not in settings.api_key_records  # only the hash is configured
     assert json.loads(settings.api_key_records)[0]["team"] == Team.HR.value
+
+
+def test_generated_key_defaults_to_documented_tenant(capsys):
+    assert generate_key_main(["--principal", "alice", "--team", "general"]) == 0
+    record = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert record["tenant_id"] == "acme"
 
 
 def test_key_script_rejects_invalid_arguments(capsys):

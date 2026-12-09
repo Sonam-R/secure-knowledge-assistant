@@ -31,8 +31,10 @@ class GroundTruthAnswerModel:
         history: Sequence[Message],
         passages: Sequence[ContextPassage],
         tool_results: Sequence[str],
+        *,
+        repair_hint: str | None = None,
     ) -> str:
-        _ = (question, history, tool_results)
+        _ = (question, history, tool_results, repair_hint)
         if not passages:
             return ""
         markers: list[int] = []

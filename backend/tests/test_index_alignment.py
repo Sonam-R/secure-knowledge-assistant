@@ -43,6 +43,7 @@ def test_empty_collection_with_populated_catalog_fails(tmp_path: Path):
     store = MagicMock()
     store.count.return_value = 0
     store.sample_document_ids.return_value = set()
+    store.sample_tenant_ids.return_value = set()
 
     with pytest.raises(IndexAlignmentError, match="empty"):
         verify_assignment_index_alignment(
@@ -60,6 +61,7 @@ def test_eval_only_index_with_assignment_catalog_fails(tmp_path: Path):
     store = MagicMock()
     store.count.return_value = 39
     store.sample_document_ids.return_value = {"leave-policy"}
+    store.sample_tenant_ids.return_value = {"default"}
 
     assert "leave-policy" in EVAL_CORPUS_DOCUMENT_IDS
 
@@ -79,6 +81,7 @@ def test_aligned_catalog_and_index_passes(tmp_path: Path):
     store = MagicMock()
     store.count.return_value = 10
     store.sample_document_ids.return_value = {"hr-leave-policy", "finance-expense-policy"}
+    store.sample_tenant_ids.return_value = {"default"}
 
     verify_assignment_index_alignment(
         _settings(data_source_dir=tmp_path),
@@ -86,6 +89,24 @@ def test_aligned_catalog_and_index_passes(tmp_path: Path):
         catalog,
         source_dir=tmp_path,
     )
+
+
+def test_tenant_mismatch_between_index_and_catalog_fails(tmp_path: Path):
+    (tmp_path / "sample.md").write_text("placeholder\n", encoding="utf-8")
+    catalog = DocumentCatalog()
+    catalog.add(build_document_record(_assignment_record()))
+    store = MagicMock()
+    store.count.return_value = 10
+    store.sample_document_ids.return_value = {"hr-leave-policy"}
+    store.sample_tenant_ids.return_value = {"acme"}
+
+    with pytest.raises(IndexAlignmentError, match="tenant"):
+        verify_assignment_index_alignment(
+            _settings(data_source_dir=tmp_path, knowledge_tenant_id="acme"),
+            store,
+            catalog,
+            source_dir=tmp_path,
+        )
 
 
 def test_skips_when_no_assignment_markdown_sources(tmp_path: Path):

@@ -25,13 +25,14 @@ Guarantees (each enforced by state counters and routing, then covered by tests):
 """
 
 import logging
+import re
 from collections.abc import Callable, Sequence
 from typing import Protocol, cast
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from src.assistant.citations import check_citations
+from src.assistant.citations import check_citations, normalize_answer_citations
 from src.assistant.model import AssistantModel, ContextPassage, Message
 from src.assistant.state import (
     Citation,
@@ -61,16 +62,16 @@ MAX_ANSWER_ATTEMPTS = 2  # first generation plus one regeneration after invalid 
 MIN_EVIDENCE_ITEMS = 1
 RECURSION_LIMIT = 25  # longest legal path is 12 node executions; this only catches bugs
 
+# Insufficient evidence and unauthorized access share one message so a caller cannot tell
+# whether a restricted document exists. The assignment refusal wording is "I don't know."
+_STANDARD_REFUSAL = "I don't know."
+
 REFUSAL_MESSAGES: dict[RefusalReason, str] = {
-    RefusalReason.INSUFFICIENT_EVIDENCE: (
-        "I can't answer that from the documents available to you."
-    ),
-    RefusalReason.AMBIGUOUS_QUERY: "Please ask a more specific question.",
-    RefusalReason.UNAUTHORIZED: "I can't answer that from the documents available to you.",
+    RefusalReason.INSUFFICIENT_EVIDENCE: _STANDARD_REFUSAL,
+    RefusalReason.AMBIGUOUS_QUERY: _STANDARD_REFUSAL,
+    RefusalReason.UNAUTHORIZED: _STANDARD_REFUSAL,
     RefusalReason.INVALID_REQUEST: "I can't process that request.",
-    RefusalReason.CITATION_VALIDATION_FAILED: (
-        "I can't provide a verified answer from the documents available to you."
-    ),
+    RefusalReason.CITATION_VALIDATION_FAILED: _STANDARD_REFUSAL,
 }
 
 
@@ -106,6 +107,44 @@ def _after_evaluation(state: WorkflowState) -> str:
 def _after_citation_validation(state: WorkflowState) -> str:
     # validate_citations sets a refusal when the answer attempts are used up.
     return _terminal_or(state, "complete" if state.get("citations_valid") else "generate_answer")
+
+
+def query_targets_other_tenant(query: str, caller_tenant: str, known_tenants: set[str]) -> bool:
+    """True when the question names a tenant other than the caller's.
+
+    Same-tenant documents must not be answered as if they belonged to that other tenant.
+    """
+    foreign = {tenant.lower() for tenant in known_tenants if tenant.lower() != caller_tenant.lower()}
+    if not foreign:
+        return False
+    tokens = set(re.findall(r"[a-z0-9]+", query.lower()))
+    return bool(tokens & foreign)
+
+
+def _is_standard_refusal_text(answer: str) -> bool:
+    normalized = answer.strip().rstrip(".").lower()
+    return normalized in {"i don't know", "i dont know"}
+
+
+def _answer_repair_hint(errors: tuple[str, ...], evidence_count: int) -> str:
+    if errors == ("model_refusal",):
+        return (
+            "The evidence above is sufficient. Answer the question using those passages, "
+            "quote exact figures and terms from them, and end factual sentences with [N] "
+            "citations. Do not say I don't know."
+        )
+    if "no_citations" in errors:
+        return (
+            f"Add at least one citation [1] through [{evidence_count}] after each factual claim."
+        )
+    if "unknown_citation" in errors:
+        return (
+            f"Citations must use ASCII brackets with passage numbers 1 through {evidence_count} "
+            "(for example [1] or [2], not 【1】). Fix invalid markers and try again."
+        )
+    if "empty_answer" in errors:
+        return "Provide a grounded answer with at least one valid [N] citation."
+    return "Fix the answer so every factual claim has valid [N] citations."
 
 
 def _passages(evidence: Sequence[Evidence]) -> list[ContextPassage]:
@@ -267,7 +306,24 @@ class GroundedAnswerWorkflow:
             "relevance_scores": tuple(e.rerank_score for e in result.evidence),
         }
 
+    def _known_tenants(self) -> set[str]:
+        catalog = getattr(self._retriever, "catalog", None)
+        if catalog is None:
+            return set()
+        return {record.tenant_id for record in catalog.all_records() if record.tenant_id}
+
     def _evaluate_evidence(self, state: WorkflowState) -> _Update:
+        auth = state["auth_context"]
+        if isinstance(auth, AuthContext) and query_targets_other_tenant(
+            str(state["original_query"]), auth.tenant_id, self._known_tenants()
+        ):
+            # Do not rewrite: a rewrite could drop the other tenant's name and answer anyway.
+            return {
+                "evidence_sufficient": False,
+                "refusal_reason": RefusalReason.INSUFFICIENT_EVIDENCE,
+                "evidence": (),
+                "evidence_ids": (),
+            }
         evidence = state["evidence"]
         outcome = state["retrieval_outcome"]
         sufficient = (
@@ -302,21 +358,43 @@ class GroundedAnswerWorkflow:
     def _generate_answer(self, state: WorkflowState) -> _Update:
         # Reached only through evaluate_evidence with sufficient evidence (see the router).
         update: _Update = {"generation_attempts": state["generation_attempts"] + 1}
+        repair_hint = None
+        if state["generation_attempts"] >= 1:
+            repair_hint = _answer_repair_hint(
+                state.get("citation_errors", ()), len(state["evidence"])
+            )
         try:
             answer = self._model.generate_answer(
-                str(state["original_query"]), state["history"], _passages(state["evidence"]), ()
+                str(state["original_query"]),
+                state["history"],
+                _passages(state["evidence"]),
+                (),
+                repair_hint=repair_hint,
             )
         except Exception:
             logger.exception("Answer generation failed")
             update["error_code"] = ErrorCode.GENERATION_FAILED
             return update
         # Non-text output is kept as empty so citation validation rejects it like any bad answer.
-        update["generated_answer"] = answer if isinstance(answer, str) else ""
+        if isinstance(answer, str):
+            update["generated_answer"] = normalize_answer_citations(answer)
+        else:
+            update["generated_answer"] = ""
         return update
 
     def _validate_citations(self, state: WorkflowState) -> _Update:
         evidence = state["evidence"]
-        check = check_citations(state["generated_answer"], len(evidence))
+        answer = state["generated_answer"] if isinstance(state["generated_answer"], str) else ""
+        if _is_standard_refusal_text(answer):
+            update: _Update = {
+                "citations_valid": False,
+                "citation_errors": ("model_refusal",),
+                "cited_evidence_ids": (),
+            }
+            if state["generation_attempts"] >= MAX_ANSWER_ATTEMPTS:
+                update["refusal_reason"] = RefusalReason.INSUFFICIENT_EVIDENCE
+            return update
+        check = check_citations(answer, len(evidence))
         update: _Update = {
             "citations_valid": check.valid,
             "citation_errors": check.errors,

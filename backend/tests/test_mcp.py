@@ -42,7 +42,8 @@ def test_tool_names_match_contract(mcp_server):
     assert "document_id" in tools[GET_DOCUMENT_SECTION_TOOL].parameters["properties"]
 
 
-def test_search_knowledge_requires_authentication(mcp_server):
+def test_search_knowledge_requires_authentication(mcp_server, monkeypatch):
+    monkeypatch.delenv("SKA_API_KEY", raising=False)
     async def run() -> dict:
         return await mcp_server.call_tool(SEARCH_KNOWLEDGE_TOOL, {"query": "company holidays"})
 
@@ -84,6 +85,28 @@ def test_cross_team_document_section_denied(mcp_server, world: World):
     payload = _tool_json(anyio.run(run))
     assert payload["status_code"] == HTTPStatus.NOT_FOUND
     assert "salary" not in str(payload).lower()
+
+
+def test_stdio_api_key_authenticates_without_tool_arguments(mcp_server, world: World, monkeypatch):
+    monkeypatch.setenv("SKA_API_KEY", world.keys[Team.GENERAL].plaintext)
+
+    async def run() -> dict:
+        return await mcp_server.call_tool(
+            SEARCH_KNOWLEDGE_TOOL, {"query": "company holidays and office policy"}
+        )
+
+    payload = _tool_json(anyio.run(run))
+    assert payload["results"][0]["document_id"] == "general-handbook"
+
+
+def test_tool_schema_rejects_credential_arguments(mcp_server):
+    tools = {tool.name: tool for tool in mcp_server._tool_manager.list_tools()}  # type: ignore[attr-defined]
+    for name in REQUIRED_TOOL_NAMES:
+        properties = tools[name].parameters.get("properties", {})
+        assert "api_key" not in properties
+        assert "authorization" not in properties
+        assert "team" not in properties
+        assert "tenant_id" not in properties
 
 
 def test_forged_team_argument_is_not_in_tool_schema(mcp_server):

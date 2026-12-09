@@ -47,19 +47,33 @@ python -m scripts.validate_assignment_retrieval --collection assignment_chunks
 
 Latest ingest summary: `data/processed/assignment_ingest_report.json`.
 
-### Verified ingest run (2026-12-06)
+`##` chapters and `###` numbered subsections are separate sections so citations can name the subsection (for example `3-6-notice-periods`).
+
+### Verified ingest run (2026-12-08)
 
 | Metric | Value |
 | --- | --- |
 | Markdown files | 12 |
 | Documents ingested | 12 |
 | Documents rejected | 0 |
-| Sections | 72 |
-| Vector chunks indexed | 139 |
+| Vector chunks indexed | 243 |
 | Collection | `assignment_chunks` |
+| Tenant | `acme` (`KNOWLEDGE_TENANT_ID`, same default as `generate_api_key`) |
 | Status counts | 11 `current`, 1 `superseded` |
+| `list_sources` | General 5, Finance 8, HR 8 |
 
-Focused retrieval validation: **PASS** (`python -m scripts.validate_assignment_retrieval --collection assignment_chunks`).
+Focused retrieval validation: **PASS** (`python -m scripts.validate_assignment_retrieval --collection assignment_chunks`), including Leave Policy v2 (24 days, not 20), team isolation, and handbook precision sections in the top 5.
+
+### Handbook chunking comparison (2026-12-08)
+
+Six precision probes (notice, probation, post-incident review, equipment return, lost laptop, accident reporting) were retrieved against a temporary collection and then deleted. Production `assignment_chunks` was not modified.
+
+| Mode | Correct section in top 5 | Top hit is the numbered subsection |
+| --- | --- | --- |
+| `###` subsections (production) | 6/6 | 4/6 |
+| `##` chapters only | 5/6 | 0/6 |
+
+Chapter chunks keep more surrounding context, so a hit often cites a whole chapter (for example `3-employment-basics`) instead of `3.6`. Subsection chunks are the production setting because the assignment requires a numbered subsection citation. Two probes still rank a different subsection that states the same fact first (`26.4` for notice, `18.5` for equipment return).
 
 The legacy `knowledge_chunks` collection (39 synthetic eval points) was **not** modified.
 

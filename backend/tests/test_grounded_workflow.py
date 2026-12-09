@@ -16,6 +16,7 @@ from src.assistant.workflow import (
     MAX_QUERY_REWRITES,
     REFUSAL_MESSAGES,
     GroundedAnswerWorkflow,
+    query_targets_other_tenant,
 )
 from src.retrieval.evaluation import CallerContexts
 from src.retrieval.pipeline import (
@@ -104,7 +105,10 @@ class ScriptedAnswerModel:
         history: Sequence[Message],
         passages: Sequence[ContextPassage],
         tool_results: Sequence[str],
+        *,
+        repair_hint: str | None = None,
     ) -> str:
+        _ = repair_hint
         self.generate_calls += 1
         self.seen_passages.append(list(passages))
         if self.generate_error is not None:
@@ -125,6 +129,56 @@ def run(auth, script, model=None, question: object = QUESTION):
 
 
 # ----- happy path and routing ------------------------------------------------------------------
+
+
+class _TenantCatalog:
+    def __init__(self, tenants: set[str]) -> None:
+        from types import SimpleNamespace
+
+        self._records = [SimpleNamespace(tenant_id=tenant) for tenant in tenants]
+
+    def all_records(self):
+        return self._records
+
+
+def test_q42_cross_tenant_question_is_refused(auth):
+    retriever = ScriptedRetriever([FOUND, FOUND])
+    retriever.catalog = _TenantCatalog({"acme", "globex"})  # type: ignore[attr-defined]
+    model = ScriptedAnswerModel(answers=["Globex employees get 30 days [1]."])
+    result = GroundedAnswerWorkflow(retriever, model).run(
+        auth, "How many days of annual leave do Globex employees get?"
+    )
+    assert result.status == WorkflowStatus.REFUSED
+    assert result.answer == "I don't know."
+    assert result.citations == ()
+    assert model.generate_calls == 0
+    assert "30" not in result.answer
+
+
+def test_same_tenant_question_is_not_treated_as_cross_tenant(auth):
+    assert not query_targets_other_tenant(
+        "How many days of annual leave do employees get?", "acme", {"acme", "globex"}
+    )
+    result, _, model = run(auth, [FOUND], ScriptedAnswerModel(answers=["A [1][2]."]))
+    assert result.status == WorkflowStatus.ANSWERED
+    assert model.generate_calls == 1
+
+
+def test_model_i_dont_know_is_the_refusal_response(auth):
+    result, _, model = run(
+        auth, [FOUND], ScriptedAnswerModel(answers=["I don't know.", "I don't know."])
+    )
+    assert result.status == WorkflowStatus.REFUSED
+    assert result.answer == "I don't know."
+    assert model.generate_calls == MAX_ANSWER_ATTEMPTS
+
+
+def test_model_i_dont_know_gets_one_retry_when_evidence_is_sufficient(auth):
+    result, _, model = run(
+        auth, [FOUND], ScriptedAnswerModel(answers=["I don't know.", "Sixteen weeks [1]."])
+    )
+    assert result.status == WorkflowStatus.ANSWERED
+    assert model.generate_calls == 2
 
 
 def test_sufficient_evidence_is_answered_with_validated_citations(auth):
@@ -330,6 +384,8 @@ def test_unexpected_exceptions_in_any_node_become_a_safe_error(auth, monkeypatch
         ("Fact [1] and [99].", 2, (1,), ("unknown_citation",)),
         ("Fact [1, 7].", 2, (1,), ("unknown_citation",)),
         ("Fact [doc-1].", 2, (), ("no_citations",)),
+        ("Full-width 【1】 marker.", 2, (1,), ()),
+        ("Full-width 【2, 1】.", 2, (1, 2), ()),
         ("", 2, (), ("empty_answer",)),
         ("   ", 2, (), ("empty_answer",)),
     ],

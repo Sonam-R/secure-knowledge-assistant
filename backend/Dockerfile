@@ -19,6 +19,7 @@ COPY --from=builder /install /usr/local
 COPY --chown=app:app src ./src
 COPY --chown=app:app scripts ./scripts
 COPY --chown=app:app evaluation ./evaluation
+COPY --chown=app:app data/source ./data/source
 
 RUN mkdir -p /app/data/models /app/data/vector_store /app/data/processed /app/data/source \
     && chown -R app:app /app/data

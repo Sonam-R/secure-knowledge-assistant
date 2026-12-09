@@ -45,6 +45,9 @@ _TEAM_ACCESS: Mapping[Team, frozenset[DocumentClassification]] = MappingProxyTyp
 
 
 DEFAULT_TENANT_ID = "default"
+# Tenant used by the documented demo keys and by assignment Markdown ingestion.
+# Distinct from DEFAULT_TENANT_ID so omitted metadata in tests stays explicit.
+DOCUMENTED_TENANT_ID = "acme"
 _TENANT_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
 

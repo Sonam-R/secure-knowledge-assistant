@@ -174,6 +174,59 @@ def _validate_record(record: ApiKeyRecord) -> None:
     _require_aware(record.expires_at)
 
 
+def record_from_plaintext_api_key(
+    plaintext: str,
+    *,
+    team: Team,
+    principal_id: str,
+    tenant_id: str = DEFAULT_TENANT_ID,
+) -> ApiKeyRecord:
+    """Build a server record from a full `ska_<key_id>_<secret>` key (env convenience)."""
+    parsed = parse_api_key(plaintext.strip())
+    if parsed is None:
+        raise ApiKeyConfigurationError("API key must be ska_<16 hex key_id>_<43 char secret>")
+    return ApiKeyRecord(
+        key_id=parsed.key_id,
+        principal_id=principal_id,
+        team=parse_team(team),
+        key_hash=hash_secret(parsed.secret),
+        tenant_id=parse_tenant(tenant_id),
+    )
+
+
+def load_configured_api_key_records(
+    *,
+    json_records: str,
+    hr_api_key: str | None = None,
+    finance_api_key: str | None = None,
+    all_api_key: str | None = None,
+    tenant_id: str = DEFAULT_TENANT_ID,
+) -> list[ApiKeyRecord]:
+    """Merge JSON hash records with optional HR_API_KEY / FINANCE_API_KEY / ALL_API_KEY env keys."""
+    records = load_api_key_records(json_records)
+    seen = {record.key_id for record in records}
+    env_keys: list[tuple[str | None, Team, str]] = [
+        (hr_api_key, Team.HR, "hr"),
+        (finance_api_key, Team.FINANCE, "finance"),
+        (all_api_key, Team.GENERAL, "all"),
+    ]
+    for raw, team, label in env_keys:
+        if raw is None or not str(raw).strip():
+            continue
+        record = record_from_plaintext_api_key(
+            str(raw).strip(),
+            team=team,
+            principal_id=f"env-{label}",
+            tenant_id=tenant_id,
+        )
+        if record.key_id in seen:
+            raise ApiKeyConfigurationError("duplicate key_id in API key configuration")
+        records.append(record)
+        seen.add(record.key_id)
+    InMemoryApiKeyStore(records)
+    return records
+
+
 def load_api_key_records(raw_json: str) -> list[ApiKeyRecord]:
     """Parse key records from a JSON array (hashes only; plaintext keys are rejected).
 

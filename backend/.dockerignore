@@ -23,8 +23,11 @@ data/models/
 .git/
 .gitignore
 .cursor/
+# Ignore Markdown docs, then restore assignment sources (last match wins).
 *.md
 !README.md
+!data/source/
+!data/source/**/*.md
 
 # Tests are not needed in the runtime image
 tests/

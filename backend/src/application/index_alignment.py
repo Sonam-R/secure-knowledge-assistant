@@ -67,6 +67,7 @@ def verify_assignment_index_alignment(
     try:
         vector_count = store.count()
         indexed_ids = store.sample_document_ids()
+        indexed_tenants = store.sample_tenant_ids()
     except Exception as error:
         raise IndexAlignmentError(
             f"Could not inspect Qdrant collection {settings.qdrant_collection!r}: {error}"
@@ -89,6 +90,17 @@ def verify_assignment_index_alignment(
         suffix = "..." if len(missing) > 5 else ""
         problems.append(
             f"Catalog document IDs missing from {settings.qdrant_collection!r}: {preview}{suffix}"
+        )
+
+    catalog_tenants = {record.tenant_id for record in records}
+    if indexed_tenants and catalog_tenants and indexed_tenants != catalog_tenants:
+        problems.append(
+            f"Collection {settings.qdrant_collection!r} tenant ids {sorted(indexed_tenants)} "
+            f"do not match the catalog {sorted(catalog_tenants)}. "
+            f"Re-ingest with the same KNOWLEDGE_TENANT_ID "
+            f"({settings.knowledge_tenant_id}):\n"
+            f"  python -m scripts.ingest_assignment --reset-collection "
+            f"--collection {settings.qdrant_collection}"
         )
 
     eval_ids = indexed_ids & EVAL_CORPUS_DOCUMENT_IDS

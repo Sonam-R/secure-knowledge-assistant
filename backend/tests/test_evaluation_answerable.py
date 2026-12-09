@@ -7,6 +7,7 @@ import pytest
 from src.assistant.workflow import GroundedAnswerWorkflow
 from src.config import PROJECT_ROOT
 from src.evaluation.answer_quality import (
+    _contains_phrase,
     answerable_question_ids,
     evaluate_retrieval_for_answerable,
     evaluate_workflow_answer,
@@ -53,3 +54,10 @@ def test_answerable_grounded_answer_quality(corpus_world: RetrievalWorld, questi
     retrieval = corpus_world.pipeline().retrieve(auth, RetrievalRequest(question.query, question.selector))
     evaluation = evaluate_workflow_answer(result, spec, retrieval.evidence)
     assert evaluation.passed, evaluation.violations
+
+
+def test_required_phrase_matching_tolerates_common_llm_paraphrases():
+    assert _contains_phrase("Yes, multi\u2011factor authentication is mandatory [1].", "multi-factor")
+    assert _contains_phrase("MFA is mandatory for all accounts.", "multi-factor")
+    assert _contains_phrase("The range is **95,000** to 130000 dollars.", "95000")
+    assert _contains_phrase("Core hours are 10 am to 4pm.", "10am")

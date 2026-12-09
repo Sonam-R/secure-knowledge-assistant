@@ -47,6 +47,11 @@ def test_hr_classification_on_leave_policy():
     assert leave["owner_team"] == "hr"
 
 
+def test_assignment_documents_use_documented_tenant():
+    report = load_assignment_markdown(SOURCE)
+    assert {doc["tenant_id"] for doc in report.accepted_documents} == {"acme"}
+
+
 def test_all_team_maps_to_general():
     report = load_assignment_markdown(SOURCE)
     conduct = next(d for d in report.accepted_documents if d["document_id"] == "all-code-of-conduct")
@@ -75,4 +80,9 @@ def test_section_slug():
 def test_employee_handbook_has_many_sections():
     report = load_assignment_markdown(SOURCE)
     handbook = next(d for d in report.accepted_documents if d["document_id"] == "all-employee-handbook")
+    section_ids = {section["section_id"] for section in handbook["sections"]}
     assert len(handbook["sections"]) >= 20
+    assert "3-6-notice-periods" in section_ids
+    assert "9-7-returning-equipment" in section_ids
+    assert "19-8-after-the-incident" in section_ids
+    assert "17-7-disciplinary-matters" in section_ids

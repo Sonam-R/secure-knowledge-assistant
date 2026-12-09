@@ -21,7 +21,6 @@ from src.retrieval.factory import (
 )
 from src.retrieval.retriever import SecureRetriever, classification_of_section
 from src.retrieval.tools import DocumentTools
-from src.security.api_keys import load_api_key_records
 from src.security.authentication import Authenticator
 from src.security.rate_limit import RateLimiter
 
@@ -35,14 +34,16 @@ class _UnconfiguredAssistantModel:
     def propose_tool_calls(self, question: str, passages):  # noqa: ANN001
         return ()
 
-    def generate_answer(self, question: str, history, passages, tool_results):  # noqa: ANN001
+    def generate_answer(  # noqa: ANN001
+        self, question: str, history, passages, tool_results, *, repair_hint: str | None = None
+    ):
         raise RuntimeError("assistant model is not configured")
 
 
 def build_authenticator(settings: Settings) -> Authenticator:
     from src.security.api_keys import InMemoryApiKeyStore
 
-    records = load_api_key_records(settings.api_key_records)
+    records = settings._resolved_api_key_records()
     store = InMemoryApiKeyStore(records)
     return Authenticator(store)
 
@@ -61,7 +62,9 @@ def build_knowledge_assistant_service(
     if catalog is None:
         catalog = DocumentCatalog()
         if discover_markdown_files(settings.data_source_dir):
-            load_report = populate_catalog_from_directory(catalog, settings.data_source_dir)
+            load_report = populate_catalog_from_directory(
+                catalog, settings.data_source_dir, tenant_id=settings.knowledge_tenant_id
+            )
             if load_report.rejected_files:
                 path, reason = load_report.rejected_files[0]
                 raise RuntimeError(

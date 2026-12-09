@@ -217,6 +217,10 @@ class EvidenceRetriever:
         self._catalog = catalog
         self._today = today
 
+    @property
+    def catalog(self) -> DocumentCatalog | None:
+        return self._catalog
+
     # ----- public ------------------------------------------------------------------------------
 
     def retrieve(self, context: object, request: RetrievalRequest) -> RetrievalResult:
@@ -348,6 +352,16 @@ class EvidenceRetriever:
             for candidate, score in scored
             if score >= self._config.rerank_min_score
         ]
+        if evidence:
+            seen_sections = {(item.document_id, item.section_id) for item in evidence}
+            for candidate, score in scored:
+                if len(evidence) >= self._config.final_k:
+                    break
+                key = (candidate.section.document_id, candidate.section.section_id)
+                if key in seen_sections:
+                    continue
+                evidence.append(self._to_evidence(candidate, score))
+                seen_sections.add(key)
         return evidence, RankingMethod.CROSS_ENCODER
 
     def _fallback_rank(self, candidates: list[_Candidate], error: Exception) -> list[Evidence]:

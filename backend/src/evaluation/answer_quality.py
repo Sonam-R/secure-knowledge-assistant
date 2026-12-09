@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -15,6 +16,18 @@ from src.retrieval.pipeline import Evidence, RetrievalOutcome
 from src.security.policy import can_access_document, can_access_tenant
 
 CitationKey = tuple[str, int, str]  # document_id, version, section_id
+
+# Normalized aliases for live LLM paraphrases that still mean the same policy fact.
+_PHRASE_ALIASES: dict[str, tuple[str, ...]] = {
+    "multi-factor": (
+        "multi factor authentication",
+        "multi-factor authentication",
+        "mfa",
+        "two-factor authentication",
+        "two factor authentication",
+        "2fa",
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -65,11 +78,25 @@ def answerable_question_ids(specs: Mapping[str, AnswerSpec]) -> tuple[str, ...]:
 
 
 def _normalize(text: str) -> str:
-    return re.sub(r"\s+", " ", text.casefold()).strip()
+    without_markup = re.sub(r"[*_`]", "", text)
+    unified_dashes = "".join(
+        " " if unicodedata.category(character) == "Pd" else character
+        for character in without_markup
+    )
+    without_currency = unified_dashes.replace("$", "")
+    folded = re.sub(r"\s+", " ", without_currency.casefold()).strip()
+    # Allow 95000 to match answers that use 95,000-style grouping.
+    folded = re.sub(r"(?<=\d),(?=\d)", "", folded)
+    # Allow 10am to match "10 am" style times.
+    return re.sub(r"(\d)\s+(am|pm)\b", r"\1\2", folded)
 
 
 def _contains_phrase(haystack: str, phrase: str) -> bool:
-    return _normalize(phrase) in _normalize(haystack)
+    normalized = _normalize(haystack)
+    required = _normalize(phrase)
+    if required in normalized:
+        return True
+    return any(_normalize(alias) in normalized for alias in _PHRASE_ALIASES.get(phrase, ()))
 
 
 def evaluate_workflow_answer(

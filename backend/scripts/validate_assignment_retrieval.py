@@ -10,6 +10,7 @@ from src.application.index_alignment import verify_assignment_index_alignment
 from src.config import load_settings
 from src.ingestion.markdown_source import populate_catalog_from_directory
 from src.ingestion.models import DocumentCatalog
+from src.retrieval.tools import DocumentTools
 from src.retrieval.factory import (
     build_embedder,
     build_evidence_retriever,
@@ -24,7 +25,7 @@ from src.security.policy import Team
 
 def _auth(team: Team):
     return issue_auth_context(
-        principal_id="validator", key_id="validation", team=team, tenant_id="default"
+        principal_id="validator", key_id="validation", team=team, tenant_id="acme"
     )
 
 
@@ -148,6 +149,80 @@ def main(argv: list[str] | None = None) -> int:
             f"ids={[e.document_id for e in salary.evidence[:3]]}",
         )
     )
+
+    tools = DocumentTools(catalog)
+
+    def _source_ids(team: Team) -> set[str]:
+        page = tools.list_sources(_auth(team), page=1, page_size=50)
+        return {item.document_id for item in page.sources}
+
+    general_ids = _source_ids(Team.GENERAL)
+    finance_ids = _source_ids(Team.FINANCE)
+    hr_ids = _source_ids(Team.HR)
+    checks.append(
+        (
+            "General list_sources is the 5 all-team documents",
+            len(general_ids) == 5 and general_ids <= finance_ids and "hr-salary-bands" not in general_ids,
+            f"count={len(general_ids)} ids={sorted(general_ids)}",
+        )
+    )
+    checks.append(
+        (
+            "Finance list_sources is finance plus all",
+            len(finance_ids) == len(general_ids) + 3 and general_ids <= finance_ids,
+            f"count={len(finance_ids)}",
+        )
+    )
+    checks.append(
+        (
+            "HR list_sources is hr plus all",
+            len(hr_ids) == len(general_ids) + 3 and general_ids <= hr_ids and "finance-expense-policy" not in hr_ids,
+            f"count={len(hr_ids)}",
+        )
+    )
+
+    precision = [
+        (
+            "Notice after probation cites 3.6 not probation",
+            "What is the notice period after probation for a non-manager?",
+            "3-6-notice-periods",
+        ),
+        (
+            "Probation cites 3.5",
+            "How long is probation for a new employee who is not a manager?",
+            "3-5-probation",
+        ),
+        (
+            "Post-incident review cites 19.8 not equipment return",
+            "How soon must a written post-incident review be completed after a Severity 1 incident?",
+            "19-8-after-the-incident",
+        ),
+        (
+            "Equipment return cites 9.7",
+            "How many working days do I have to return company equipment after my last day?",
+            "9-7-returning-equipment",
+        ),
+        (
+            "Lost laptop cites security reporting not accidents",
+            "How fast must I report a lost laptop?",
+            "26-3-security-and-safety",
+        ),
+        (
+            "Accident reporting cites 10.6",
+            "How soon must I report an accident or near miss at the office?",
+            "10-6-reporting-accidents-and-near-misses",
+        ),
+    ]
+    for name, query, section_id in precision:
+        result = retriever.retrieve(general, RetrievalRequest(query))
+        top = result.evidence[0].section_id if result.evidence else None
+        checks.append(
+            (
+                name,
+                any(e.section_id == section_id for e in result.evidence[:5]),
+                f"top5={[e.section_id for e in result.evidence[:5]]} expected={section_id} top={top}",
+            )
+        )
 
     failed = 0
     for name, ok, detail in checks:

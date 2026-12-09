@@ -16,6 +16,18 @@ EVAL_DIR = PROJECT_ROOT / "evaluation"
 REFUSAL_IDS = tuple(f"q{index:02d}" for index in range(36, 45))
 
 
+def test_official_question_file_has_35_answerable_and_9_refusals():
+    questions = load_questions(EVAL_DIR / "questions.json")
+    answerable = [question for question in questions if question.expect == "evidence"]
+    refusals = [question for question in questions if question.expect != "evidence"]
+    assert len(answerable) == 35
+    assert len(refusals) == 9
+    assert {question.question_id for question in refusals} == set(REFUSAL_IDS)
+    q42 = next(question for question in questions if question.question_id == "q42")
+    assert q42.expect == "insufficient"
+    assert q42.tenant == "acme"
+
+
 @pytest.fixture(scope="module")
 def refusal_retrieval(corpus_world: RetrievalWorld):
     catalog = questions_by_id(load_questions(EVAL_DIR / "questions.json"))

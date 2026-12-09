@@ -23,10 +23,11 @@ from pathlib import Path
 
 from src.ingestion.ingest import IngestionError, build_document_record
 from src.ingestion.models import DocumentCatalog, DocumentStatus
-from src.security.policy import DocumentClassification, Team
+from src.security.policy import DOCUMENTED_TENANT_ID, DocumentClassification, Team
 
 _FRONTMATTER_END = re.compile(r"\n---\s*\n", re.MULTILINE)
 _SECTION_HEADING = re.compile(r"^## (.+)$", re.MULTILINE)
+_SUBSECTION_HEADING = re.compile(r"^(#{2,3}) (.+)$", re.MULTILINE)
 _SLUG_CLEAN = re.compile(r"[^a-z0-9]+")
 
 
@@ -132,24 +133,45 @@ def team_to_classification(team: str) -> tuple[DocumentClassification, Team | No
 
 def slug_section_id(heading: str) -> str:
     slug = _SLUG_CLEAN.sub("-", heading.strip().lower()).strip("-")
-    if not slug or len(slug) > 64:
+    if not slug:
         raise IngestionError(f"section heading cannot be turned into an id: {heading!r}")
+    if len(slug) > 64:
+        slug = slug[:64].rstrip("-")
     return slug
 
 
-def extract_sections(body: str) -> list[dict[str, str]]:
-    matches = list(_SECTION_HEADING.finditer(body))
+def extract_sections(body: str, *, subsections: bool = True) -> list[dict[str, str]]:
+    """Split Markdown into sections.
+
+    ``subsections=True`` (production) gives each ``##`` and ``###`` heading its own section so
+    numbered handbook subsections stay citable. ``subsections=False`` keeps chapter-level ``##``
+    chunks, with ``###`` text inside the parent chapter (chunking experiment only).
+    """
+    pattern = _SUBSECTION_HEADING if subsections else _SECTION_HEADING
+    matches = list(pattern.finditer(body))
     if not matches:
         raise IngestionError("no ## sections found")
     sections: list[dict[str, str]] = []
+    seen: set[str] = set()
     for index, match in enumerate(matches):
-        title = match.group(1).strip()
+        title = match.group(match.lastindex or 1).strip()
         start = match.end()
         end = matches[index + 1].start() if index + 1 < len(matches) else len(body)
         text = body[start:end].strip()
+        if subsections and text.startswith("###"):
+            # Parent chapter whose body is only child headings: those children are their own sections.
+            continue
         if not text:
+            if subsections:
+                continue
             raise IngestionError(f"section {title!r} has no body text")
-        sections.append({"section_id": slug_section_id(title), "text": text})
+        section_id = slug_section_id(title)
+        if section_id in seen:
+            raise IngestionError(f"duplicate section id {section_id!r} from heading {title!r}")
+        seen.add(section_id)
+        sections.append({"section_id": section_id, "text": text})
+    if not sections:
+        raise IngestionError("no ## sections found")
     return sections
 
 
@@ -157,7 +179,13 @@ _REQUIRED_FRONTMATTER = frozenset({"title", "doc_id", "team", "date", "version",
 _KNOWN_FRONTMATTER = _REQUIRED_FRONTMATTER | {"confidentiality"}
 
 
-def markdown_to_ingestion_record(path: Path, meta: Mapping[str, str], body: str) -> dict[str, object]:
+def markdown_to_ingestion_record(
+    path: Path,
+    meta: Mapping[str, str],
+    body: str,
+    *,
+    tenant_id: str = DOCUMENTED_TENANT_ID,
+) -> dict[str, object]:
     missing = _REQUIRED_FRONTMATTER - set(meta)
     if missing:
         raise IngestionError(f"missing front matter: {', '.join(sorted(missing))}")
@@ -176,7 +204,7 @@ def markdown_to_ingestion_record(path: Path, meta: Mapping[str, str], body: str)
         "title": meta["title"],
         "source_name": path.name,
         "classification": classification.value,
-        "tenant_id": "default",
+        "tenant_id": tenant_id,
         "version": version,
         "status": status.value,
         "effective_date": iso_date,
@@ -248,6 +276,7 @@ def load_assignment_markdown(
     directory: Path,
     *,
     files: Sequence[Path] | None = None,
+    tenant_id: str = DOCUMENTED_TENANT_ID,
 ) -> MarkdownLoadReport:
     """Parse and validate every Markdown file; build ingestion payloads for valid files."""
     report = MarkdownLoadReport()
@@ -259,7 +288,9 @@ def load_assignment_markdown(
             report.rejected_files.append((path, "; ".join(row.errors)))
             continue
         meta, body = parse_frontmatter(path.read_text(encoding="utf-8"))
-        report.accepted_documents.append(markdown_to_ingestion_record(path, meta, body))
+        report.accepted_documents.append(
+            markdown_to_ingestion_record(path, meta, body, tenant_id=tenant_id)
+        )
 
     # Deterministic ingest order: same document_id ascending version, then path name.
     report.accepted_documents.sort(
@@ -268,9 +299,14 @@ def load_assignment_markdown(
     return report
 
 
-def populate_catalog_from_directory(catalog: DocumentCatalog, directory: Path) -> MarkdownLoadReport:
+def populate_catalog_from_directory(
+    catalog: DocumentCatalog,
+    directory: Path,
+    *,
+    tenant_id: str = DOCUMENTED_TENANT_ID,
+) -> MarkdownLoadReport:
     """Register validated assignment metadata in the catalog (no vector indexing)."""
-    report = load_assignment_markdown(directory)
+    report = load_assignment_markdown(directory, tenant_id=tenant_id)
     for raw in report.accepted_documents:
         catalog.add(build_document_record(raw))
     return report

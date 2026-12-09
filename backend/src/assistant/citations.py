@@ -12,7 +12,18 @@ from dataclasses import dataclass
 
 # A bracket containing only digits, commas and spaces looks like a citation and is checked.
 _CITATION_PATTERN = re.compile(r"\[\s*(\d[\d\s,]*)\]")
+# Models often emit full-width brackets despite the prompt; normalize before validating.
+_FULLWIDTH_CITATION_PATTERN = re.compile(r"【\s*(\d[\d\s,]*)\s*】")
 _NUMBER_PATTERN = re.compile(r"\d+")
+
+
+def normalize_answer_citations(answer: str) -> str:
+    """Map common LLM citation markers onto the canonical `[N]` form."""
+
+    def _to_ascii(match: re.Match[str]) -> str:
+        return f"[{match.group(1).strip()}]"
+
+    return _FULLWIDTH_CITATION_PATTERN.sub(_to_ascii, answer)
 
 
 @dataclass(frozen=True)
@@ -27,6 +38,7 @@ class CitationCheck:
 
 def check_citations(answer: str, evidence_count: int) -> CitationCheck:
     """Validate every citation marker in `answer` against `evidence_count` passages."""
+    answer = normalize_answer_citations(answer)
     if not answer.strip():
         return CitationCheck((), ("empty_answer",))
     markers = [

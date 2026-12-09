@@ -89,9 +89,11 @@ Exactly three tools are registered:
 | `get_document_section` | `KnowledgeAssistantService.get_document_section` |
 | `list_sources` | `KnowledgeAssistantService.list_sources` |
 
-For **streamable HTTP**, send the same `Authorization: Bearer …` header on MCP requests. For
-**stdio** integrations in tests, the server reads trusted headers from a per-task context variable;
-do not pass API keys inside tool arguments.
+For **streamable HTTP**, send the same `Authorization: Bearer …` header on MCP requests.
+
+For **stdio**, the process that launches the server must set `SKA_API_KEY` to the API key
+(plaintext, or a full `Bearer …` value). The server reads that environment variable when there is
+no HTTP request. Do not pass the key, team, or tenant as tool arguments.
 
 ### Example tool call (`search_knowledge`)
 

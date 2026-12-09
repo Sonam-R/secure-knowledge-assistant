@@ -10,7 +10,8 @@ from typing import Literal
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from src.security.api_keys import ApiKeyConfigurationError, load_api_key_records
+from src.security.api_keys import ApiKeyConfigurationError, load_configured_api_key_records
+from src.security.policy import DOCUMENTED_TENANT_ID, parse_tenant
 
 # Backend root = folder that contains `src/` (the `backend/` package in the monorepo).
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
@@ -60,6 +61,8 @@ class Settings(BaseSettings):
     qdrant_collection: str = "assignment_chunks"
     # Synthetic evaluation corpus (scripts.ingest_corpus); kept separate from assignment_chunks.
     evaluation_qdrant_collection: str = "knowledge_chunks"
+    # Assignment Markdown and documented API keys share this tenant. Isolation is still exact-match.
+    knowledge_tenant_id: str = DOCUMENTED_TENANT_ID
     qdrant_timeout_seconds: float = 10.0
     qdrant_distance: Literal["cosine", "dot", "euclid"] = "cosine"
 
@@ -78,6 +81,10 @@ class Settings(BaseSettings):
     # JSON array of API key records. Hashes only, never plaintext keys (see docs/security.md).
     # Empty means no keys are configured, so every protected request is rejected (fail closed).
     api_key_records: str = ""
+    # Optional dev-friendly keys (full ska_... value). ALL_API_KEY maps to team general.
+    hr_api_key: SecretStr | None = None
+    finance_api_key: SecretStr | None = None
+    all_api_key: SecretStr | None = None
 
     # --- HTTP API (Milestone 5) --------------------------------------------------------------
     api_host: str = "127.0.0.1"
@@ -104,15 +111,13 @@ class Settings(BaseSettings):
     llm_request_timeout_seconds: float = 60.0
     llm_max_output_tokens: int = 1024
 
-    @field_validator("api_key_records")
+    @field_validator("knowledge_tenant_id")
     @classmethod
-    def validate_api_key_records(cls, value: str) -> str:
-        """Fail fast on malformed records. Error messages never include key material."""
+    def validate_knowledge_tenant(cls, value: str) -> str:
         try:
-            load_api_key_records(value)
-        except ApiKeyConfigurationError as error:
+            return parse_tenant(value)
+        except ValueError as error:
             raise ValueError(str(error)) from None
-        return value
 
     @field_validator("log_level", mode="before")
     @classmethod
@@ -127,6 +132,28 @@ class Settings(BaseSettings):
     def resolve_relative_to_project_root(cls, value: Path) -> Path:
         """Turn relative data paths into absolute paths under the project root."""
         return value if value.is_absolute() else (BACKEND_ROOT / value).resolve()
+
+    @model_validator(mode="after")
+    def validate_api_key_configuration(self) -> "Settings":
+        """Fail fast on malformed key records or env keys."""
+        try:
+            self._resolved_api_key_records()
+        except ApiKeyConfigurationError as error:
+            raise ValueError(str(error)) from None
+        return self
+
+    def _resolved_api_key_records(self):
+        return load_configured_api_key_records(
+            json_records=self.api_key_records,
+            hr_api_key=self._secret_or_none(self.hr_api_key),
+            finance_api_key=self._secret_or_none(self.finance_api_key),
+            all_api_key=self._secret_or_none(self.all_api_key),
+            tenant_id=self.knowledge_tenant_id,
+        )
+
+    @staticmethod
+    def _secret_or_none(value: SecretStr | None) -> str | None:
+        return value.get_secret_value() if value is not None else None
 
     @model_validator(mode="after")
     def validate_retrieval_settings(self) -> "Settings":

@@ -224,6 +224,25 @@ class QdrantVectorStore:
                 ids.add(raw)
         return ids
 
+    def sample_tenant_ids(self, limit: int = 512) -> set[str]:
+        """Distinct tenant_id values from a scroll sample (catalog alignment)."""
+        try:
+            points, _ = self._client.scroll(
+                self._collection,
+                limit=limit,
+                with_payload=[TENANT_METADATA_KEY],
+            )
+        except Exception as error:
+            raise VectorStoreError("vector store request failed") from error
+        tenants: set[str] = set()
+        for point in points:
+            if not point.payload:
+                continue
+            raw = point.payload.get(TENANT_METADATA_KEY)
+            if isinstance(raw, str) and raw:
+                tenants.add(raw)
+        return tenants
+
     # ----- VectorStore contract ----------------------------------------------------------------
 
     def add_sections(self, sections: list[IndexedSection]) -> None:
