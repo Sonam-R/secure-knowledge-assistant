@@ -78,7 +78,8 @@ path. See `src/assistant/chat_model.py` and `.env.example`.
 
 ## MCP server
 
-- **Run (stdio):** `python -m scripts.run_mcp` with `MCP_TRANSPORT=stdio`
+- **Run (stdio):** `python -m scripts.run_mcp` from `backend/` with `MCP_TRANSPORT=stdio`, or
+  `backend/scripts/run_mcp_stdio.sh` (fixes Claude launches that omit `cwd`).
 - **Run (HTTP):** `MCP_TRANSPORT=streamable-http`, `MCP_HOST`, `MCP_PORT` (default `8090`)
 
 Exactly three tools are registered:
@@ -91,9 +92,9 @@ Exactly three tools are registered:
 
 For **streamable HTTP**, send the same `Authorization: Bearer …` header on MCP requests.
 
-For **stdio**, the process that launches the server must set `SKA_API_KEY` to the API key
-(plaintext, or a full `Bearer …` value). The server reads that environment variable when there is
-no HTTP request. Do not pass the key, team, or tenant as tool arguments.
+For **stdio**, set `SKA_API_KEY` on the MCP child process (Claude `env`, or `SKA_API_KEY` /
+`ALL_API_KEY` in `backend/.env`, which `run_mcp` copies into the environment when unset).
+Plaintext `ska_…` or a full `Bearer …` value. Do not pass the key, team, or tenant as tool arguments.
 
 ### Example tool call (`search_knowledge`)
 

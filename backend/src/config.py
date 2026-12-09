@@ -100,6 +100,8 @@ class Settings(BaseSettings):
     mcp_host: str = "127.0.0.1"
     mcp_port: int = 8090
     mcp_transport: Literal["stdio", "streamable-http"] = "stdio"
+    # Stdio MCP credential (optional in .env; see ensure_stdio_api_key_in_environ in run_mcp).
+    ska_api_key: SecretStr | None = None
 
     # --- LLM (Groq primary, Ollama fallback) -------------------------------------------------
     groq_api_key: SecretStr | None = None

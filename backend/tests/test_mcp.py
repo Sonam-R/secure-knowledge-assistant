@@ -1,11 +1,17 @@
 """MCP server integration and security tests."""
 
+import os
 from http import HTTPStatus
 
 import anyio
 import pytest
 
-from src.mcp.auth import bind_trusted_headers, reset_trusted_headers
+from src.mcp.auth import (
+    STDIO_API_KEY_ENV,
+    bind_trusted_headers,
+    ensure_stdio_api_key_in_environ,
+    reset_trusted_headers,
+)
 from src.mcp.server import (
     GET_DOCUMENT_SECTION_TOOL,
     LIST_SOURCES_TOOL,
@@ -85,6 +91,16 @@ def test_cross_team_document_section_denied(mcp_server, world: World):
     payload = _tool_json(anyio.run(run))
     assert payload["status_code"] == HTTPStatus.NOT_FOUND
     assert "salary" not in str(payload).lower()
+
+
+def test_ensure_stdio_api_key_prefers_env_then_settings(monkeypatch):
+    monkeypatch.delenv(STDIO_API_KEY_ENV, raising=False)
+    ensure_stdio_api_key_in_environ(ska_api_key="ska_from_settings", fallback_api_key="ska_fallback")
+    assert os.environ[STDIO_API_KEY_ENV] == "ska_from_settings"
+
+    monkeypatch.setenv(STDIO_API_KEY_ENV, "ska_from_client")
+    ensure_stdio_api_key_in_environ(ska_api_key="ska_from_settings", fallback_api_key=None)
+    assert os.environ[STDIO_API_KEY_ENV] == "ska_from_client"
 
 
 def test_stdio_api_key_authenticates_without_tool_arguments(mcp_server, world: World, monkeypatch):

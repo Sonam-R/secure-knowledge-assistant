@@ -45,7 +45,7 @@ def test_assignment_office_hours_search_does_not_return_hr_documents(office_hour
 def test_assignment_office_hours_ask_does_not_leak_restricted_content(office_hours_world: World):
     response = office_hours_world.service.ask(
         office_hours_world.headers(Team.GENERAL),
-        {"question": "What are the core office collaboration hours?"},
+        {"question": "What does the facilities team note in the holiday list say?"},
     )
     assert response.status_code == HTTPStatus.OK
     body_text = str(response.body).lower()

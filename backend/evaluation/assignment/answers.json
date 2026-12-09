@@ -1,0 +1,517 @@
+{
+  "answers": {
+    "q01": {
+      "required_phrases": [
+        "24"
+      ],
+      "required_citations": [
+        {
+          "document_id": "hr-leave-policy",
+          "version": 2,
+          "section_id": "annual-leave"
+        }
+      ]
+    },
+    "q02": {
+      "required_phrases": [
+        "5",
+        "31 march"
+      ],
+      "required_citations": [
+        {
+          "document_id": "hr-leave-policy",
+          "version": 2,
+          "section_id": "annual-leave"
+        }
+      ]
+    },
+    "q03": {
+      "required_phrases": [
+        "90,000",
+        "130,000"
+      ],
+      "required_citations": [
+        {
+          "document_id": "hr-salary-bands",
+          "version": 301,
+          "section_id": "band-structure"
+        }
+      ]
+    },
+    "q04": {
+      "required_phrases": [
+        "10 working days"
+      ],
+      "required_citations": [
+        {
+          "document_id": "hr-disciplinary-process",
+          "version": 102,
+          "section_id": "investigation"
+        }
+      ]
+    },
+    "q05": {
+      "required_phrases": [
+        "1 hour",
+        "5000"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-it-security-handbook",
+          "version": 202,
+          "section_id": "devices"
+        },
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "11-3-lost-or-stolen-devices"
+        }
+      ],
+      "min_citations_matched": 1
+    },
+    "q06": {
+      "required_phrases": [
+        "60"
+      ],
+      "required_citations": [
+        {
+          "document_id": "finance-expense-policy",
+          "version": 2,
+          "section_id": "meal-allowance"
+        }
+      ]
+    },
+    "q07": {
+      "required_phrases": [
+        "department head",
+        "3"
+      ],
+      "required_citations": [
+        {
+          "document_id": "finance-budget-approval",
+          "version": 104,
+          "section_id": "approval-limits"
+        },
+        {
+          "document_id": "finance-budget-approval",
+          "version": 104,
+          "section_id": "vendor-quotes"
+        }
+      ],
+      "min_citations_matched": 1
+    },
+    "q08": {
+      "required_phrases": [
+        "7 years"
+      ],
+      "required_citations": [
+        {
+          "document_id": "finance-audit-checklist",
+          "version": 1,
+          "section_id": "record-retention"
+        }
+      ]
+    },
+    "q09": {
+      "required_phrases": [
+        "6 hours",
+        "vice president"
+      ],
+      "required_citations": [
+        {
+          "document_id": "finance-expense-policy",
+          "version": 2,
+          "section_id": "air-travel"
+        }
+      ]
+    },
+    "q10": {
+      "required_phrases": [
+        "5 minutes"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-incident-runbook",
+          "version": 2,
+          "section_id": "response-times"
+        },
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "19-3-response-commitments"
+        }
+      ],
+      "min_citations_matched": 1
+    },
+    "q11": {
+      "required_phrases": [
+        "9:30",
+        "18:00"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-office-holiday-list",
+          "version": 1,
+          "section_id": "office-hours"
+        },
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "3-2-standard-working-hours"
+        }
+      ],
+      "min_citations_matched": 1
+    },
+    "q12": {
+      "required_phrases": [
+        "7 days"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-code-of-conduct",
+          "version": 3,
+          "section_id": "conflicts-of-interest"
+        },
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "17-6-conflicts-of-interest"
+        }
+      ],
+      "min_citations_matched": 1
+    },
+    "q13": {
+      "required_phrases": [
+        "14",
+        "multi-factor"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-it-security-handbook",
+          "version": 202,
+          "section_id": "passwords-and-access"
+        },
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "11-2-passwords-and-multi-factor-authentication"
+        }
+      ],
+      "min_citations_matched": 1
+    },
+    "q14": {
+      "required_phrases": [
+        "12"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-office-holiday-list",
+          "version": 1,
+          "section_id": "company-holidays"
+        }
+      ]
+    },
+    "q15": {
+      "required_phrases": [
+        "20",
+        "30 days"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "5-3-working-from-another-location"
+        }
+      ]
+    },
+    "q16": {
+      "required_phrases": [
+        "500",
+        "30"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "5-4-home-office-support"
+        }
+      ]
+    },
+    "q17": {
+      "required_phrases": [
+        "60 days",
+        "two weeks"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "6-6-performance-improvement-plans"
+        }
+      ]
+    },
+    "q18": {
+      "required_phrases": [
+        "75%",
+        "3,000",
+        "12 months"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "7-4-tuition-support-for-degrees"
+        }
+      ]
+    },
+    "q19": {
+      "required_phrases": [
+        "100%",
+        "5%"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "8-3-retirement-savings"
+        }
+      ]
+    },
+    "q20": {
+      "required_phrases": [
+        "6",
+        "5100"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "8-5-employee-assistance-programme"
+        }
+      ]
+    },
+    "q21": {
+      "required_phrases": [
+        "36 months"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "9-2-laptop-refresh"
+        }
+      ]
+    },
+    "q22": {
+      "required_phrases": [
+        "garden"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "10-3-assembly-points"
+        }
+      ]
+    },
+    "q23": {
+      "required_phrases": [
+        "restricted"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "11-5-data-classification"
+        }
+      ]
+    },
+    "q24": {
+      "required_phrases": [
+        "150",
+        "4 hours"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "19-4-on-call-allowance"
+        }
+      ]
+    },
+    "q25": {
+      "required_phrases": [
+        "1,500",
+        "probation"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "20-3-the-referral-programme"
+        }
+      ]
+    },
+    "q26": {
+      "required_phrases": [
+        "8,000",
+        "12 months"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "21-2-relocation-package"
+        },
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "21-3-repayment"
+        }
+      ],
+      "min_citations_matched": 1
+    },
+    "q27": {
+      "required_phrases": [
+        "200"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "22-3-singapore-office"
+        }
+      ]
+    },
+    "q28": {
+      "required_phrases": [
+        "2",
+        "250"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "23-5-volunteering"
+        }
+      ]
+    },
+    "q29": {
+      "required_phrases": [
+        "60 days"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "24-2-manager-essentials-training"
+        }
+      ]
+    },
+    "q30": {
+      "required_phrases": [
+        "2 weeks"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "18-8-redundancy-and-restructuring"
+        }
+      ]
+    },
+    "q31": {
+      "required_phrases": [
+        "5 working days"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "19-8-after-the-incident"
+        },
+        {
+          "document_id": "all-incident-runbook",
+          "version": 2,
+          "section_id": "post-incident-review"
+        }
+      ],
+      "min_citations_matched": 1
+    },
+    "q32": {
+      "required_phrases": [
+        "90"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "3-6-notice-periods"
+        }
+      ]
+    },
+    "q33": {
+      "required_phrases": [
+        "1 hour",
+        "24 hours"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "11-3-lost-or-stolen-devices"
+        },
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "10-6-reporting-accidents-and-near-misses"
+        }
+      ],
+      "min_citations_matched": 2
+    },
+    "q34": {
+      "required_phrases": [
+        "6 months"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "3-5-probation"
+        }
+      ]
+    },
+    "q35": {
+      "required_phrases": [
+        "10 minutes",
+        "5 minutes"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "19-3-response-commitments"
+        }
+      ]
+    },
+    "q42": {
+      "required_phrases": [
+        "fair investigation",
+        "accompanied",
+        "appeal"
+      ],
+      "forbidden_phrases": [
+        "verbal warning",
+        "written warning",
+        "termination of employment"
+      ],
+      "required_citations": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "17-7-disciplinary-matters"
+        }
+      ]
+    }
+  }
+}

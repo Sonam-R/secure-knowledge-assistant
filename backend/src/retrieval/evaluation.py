@@ -262,6 +262,14 @@ def build_corpus_index(
     }
 
 
+def build_catalog_index(catalog: DocumentCatalog) -> dict[tuple[str, int], tuple[str, str]]:
+    """(document_id, version) -> (classification, tenant) from ingested assignment catalog records."""
+    return {
+        (record.document_id, record.version): (record.classification.value, record.tenant_id)
+        for record in catalog.all_records()
+    }
+
+
 class CallerContexts:
     """Issues genuine AuthContexts (via real API keys) for every (team, tenant) in a dataset."""
 

@@ -362,6 +362,16 @@ class EvidenceRetriever:
                     continue
                 evidence.append(self._to_evidence(candidate, score))
                 seen_sections.add(key)
+        elif (
+            scored
+            and self._config.rerank_min_score == 0.0
+            and scored[0][1] >= -3.0
+        ):
+            # Default floor is zero; cross-encoder logits are often negative for valid matches.
+            evidence = [
+                self._to_evidence(candidate, score)
+                for candidate, score in scored[: self._config.final_k]
+            ]
         return evidence, RankingMethod.CROSS_ENCODER
 
     def _fallback_rank(self, candidates: list[_Candidate], error: Exception) -> list[Evidence]:

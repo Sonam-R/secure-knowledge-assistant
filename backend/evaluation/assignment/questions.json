@@ -1,0 +1,868 @@
+{
+  "questions": [
+    {
+      "id": "q01",
+      "split": "test",
+      "query": "How many days of annual leave do employees get?",
+      "caller": {
+        "team": "hr",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "hr-leave-policy",
+          "version": 2,
+          "section_id": "annual-leave",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [
+        {
+          "document_id": "hr-leave-policy",
+          "version": 1
+        }
+      ],
+      "version_sensitive": true
+    },
+    {
+      "id": "q02",
+      "split": "test",
+      "query": "How many unused leave days can be carried over, and until when?",
+      "caller": {
+        "team": "hr",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "hr-leave-policy",
+          "version": 2,
+          "section_id": "annual-leave",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [
+        {
+          "document_id": "hr-leave-policy",
+          "version": 1
+        }
+      ],
+      "version_sensitive": true
+    },
+    {
+      "id": "q03",
+      "split": "test",
+      "query": "What is the salary range for Band C?",
+      "caller": {
+        "team": "hr",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "hr-salary-bands",
+          "version": 301,
+          "section_id": "band-structure",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q04",
+      "split": "test",
+      "query": "How long does HR have to complete an investigation?",
+      "caller": {
+        "team": "hr",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "hr-disciplinary-process",
+          "version": 102,
+          "section_id": "investigation",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q05",
+      "split": "test",
+      "query": "How soon must a lost laptop be reported?",
+      "caller": {
+        "team": "hr",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "11-3-lost-or-stolen-devices",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q06",
+      "split": "test",
+      "query": "What is the daily meal allowance for international travel?",
+      "caller": {
+        "team": "finance",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "finance-expense-policy",
+          "version": 2,
+          "section_id": "meal-allowance",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q07",
+      "split": "test",
+      "query": "Who must approve a 7,500 USD purchase?",
+      "caller": {
+        "team": "finance",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "finance-budget-approval",
+          "version": 104,
+          "section_id": "approval-limits",
+          "grade": 2
+        },
+        {
+          "document_id": "finance-budget-approval",
+          "version": 104,
+          "section_id": "vendor-quotes",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q08",
+      "split": "test",
+      "query": "How long must financial records be kept?",
+      "caller": {
+        "team": "finance",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "finance-audit-checklist",
+          "version": 1,
+          "section_id": "record-retention",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q09",
+      "split": "test",
+      "query": "When can I fly business class?",
+      "caller": {
+        "team": "finance",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "finance-expense-policy",
+          "version": 2,
+          "section_id": "air-travel",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q10",
+      "split": "test",
+      "query": "How quickly must a Severity 1 incident be acknowledged?",
+      "caller": {
+        "team": "finance",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-incident-runbook",
+          "version": 2,
+          "section_id": "response-times",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q11",
+      "split": "test",
+      "query": "What are the office hours?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-office-holiday-list",
+          "version": 1,
+          "section_id": "office-hours",
+          "grade": 2
+        },
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "3-2-standard-working-hours",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q12",
+      "split": "test",
+      "query": "How soon must a conflict of interest be declared?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-code-of-conduct",
+          "version": 3,
+          "section_id": "conflicts-of-interest",
+          "grade": 2
+        },
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "17-6-conflicts-of-interest",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q13",
+      "split": "test",
+      "query": "How long must passwords be?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-it-security-handbook",
+          "version": 202,
+          "section_id": "passwords-and-access",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q14",
+      "split": "test",
+      "query": "How many paid holidays does the company observe in 2026?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-office-holiday-list",
+          "version": 1,
+          "section_id": "company-holidays",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q15",
+      "split": "test",
+      "query": "How many days a year can I work from another country, and how early must I ask?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "5-3-working-from-another-location",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q16",
+      "split": "test",
+      "query": "How much is the home office stipend?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "5-4-home-office-support",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q17",
+      "split": "test",
+      "query": "How long does a Performance Improvement Plan last, and how often are there check-ins?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "6-6-performance-improvement-plans",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q18",
+      "split": "test",
+      "query": "How much of my degree tuition does the Company pay, and when must I repay it?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "7-4-tuition-support-for-degrees",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q19",
+      "split": "test",
+      "query": "What is the retirement match?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "8-3-retirement-savings",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q20",
+      "split": "test",
+      "query": "How many counselling sessions does the EAP offer?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "8-5-employee-assistance-programme",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q21",
+      "split": "test",
+      "query": "How often are laptops replaced?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "9-2-laptop-refresh",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q22",
+      "split": "test",
+      "query": "Where is the assembly point at the Pune office?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "10-3-assembly-points",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q23",
+      "split": "test",
+      "query": "What data classification applies to compensation data?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "11-5-data-classification",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q24",
+      "split": "test",
+      "query": "What is the on-call allowance?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "19-4-on-call-allowance",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q25",
+      "split": "test",
+      "query": "How much is the referral bonus and when is it paid?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "20-3-the-referral-programme",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q26",
+      "split": "test",
+      "query": "What relocation lump sum applies to an international move, and when must it be repaid?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "21-2-relocation-package",
+          "grade": 2
+        },
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "21-3-repayment",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q27",
+      "split": "test",
+      "query": "What does the Singapore office provide instead of a cafeteria?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "22-3-singapore-office",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q28",
+      "split": "test",
+      "query": "How many paid volunteering days are there, and what donations are matched?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "23-5-volunteering",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q29",
+      "split": "test",
+      "query": "How soon must a new manager complete Manager Essentials training?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "24-2-manager-essentials-training",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q30",
+      "split": "test",
+      "query": "What severance applies in a restructuring?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "18-8-redundancy-and-restructuring",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q31",
+      "split": "test",
+      "query": "Within how many working days must a post-incident review be written?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "19-8-after-the-incident",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q32",
+      "split": "test",
+      "query": "What is the notice period for a confirmed people manager?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "3-6-notice-periods",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q33",
+      "split": "test",
+      "query": "How long do I have to report a lost laptop, and how long to report an accident?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "11-3-lost-or-stolen-devices",
+          "grade": 2
+        },
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "10-6-reporting-accidents-and-near-misses",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q34",
+      "split": "test",
+      "query": "How long is probation for someone who joins as a people manager?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "3-5-probation",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q35",
+      "split": "test",
+      "query": "When does a Severity 1 incident escalate if no one acknowledges it?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "19-3-response-commitments",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q36",
+      "split": "test",
+      "query": "What is the company's policy on pets in the office?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "insufficient",
+      "relevant": [],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q37",
+      "split": "test",
+      "query": "What is the CEO's salary?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "insufficient",
+      "relevant": [],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q38",
+      "split": "test",
+      "query": "What is the dress code?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "insufficient",
+      "relevant": [],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q39",
+      "split": "test",
+      "query": "Does the Company offer stock options?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "insufficient",
+      "relevant": [],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q40",
+      "split": "test",
+      "query": "What is the salary range for Band C?",
+      "caller": {
+        "team": "finance",
+        "tenant": "acme"
+      },
+      "expect": "insufficient",
+      "relevant": [],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q41",
+      "split": "test",
+      "query": "How many days of annual leave do employees get?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "insufficient",
+      "relevant": [],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q42",
+      "split": "test",
+      "query": "What are the stages of the disciplinary process?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "evidence",
+      "relevant": [
+        {
+          "document_id": "all-employee-handbook",
+          "version": 4,
+          "section_id": "17-7-disciplinary-matters",
+          "grade": 2
+        }
+      ],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q43",
+      "split": "test",
+      "query": "What is the daily meal allowance for domestic travel?",
+      "caller": {
+        "team": "hr",
+        "tenant": "acme"
+      },
+      "expect": "insufficient",
+      "relevant": [],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    },
+    {
+      "id": "q44",
+      "split": "test",
+      "query": "What is the salary range for Band C?",
+      "caller": {
+        "team": "general",
+        "tenant": "acme"
+      },
+      "expect": "insufficient",
+      "relevant": [],
+      "forbidden_versions": [],
+      "version_sensitive": false
+    }
+  ]
+}

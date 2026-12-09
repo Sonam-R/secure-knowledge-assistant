@@ -53,6 +53,20 @@ def reset_trusted_headers(token: contextvars.Token) -> None:
     _trusted_headers.reset(token)
 
 
+def ensure_stdio_api_key_in_environ(
+    *,
+    ska_api_key: str | None,
+    fallback_api_key: str | None = None,
+) -> None:
+    """Copy configured keys into os.environ when the MCP client did not set SKA_API_KEY."""
+    if os.environ.get(STDIO_API_KEY_ENV, "").strip():
+        return
+    for candidate in (ska_api_key, fallback_api_key):
+        if candidate and candidate.strip():
+            os.environ[STDIO_API_KEY_ENV] = candidate.strip()
+            return
+
+
 def headers_from_stdio_environment() -> dict[str, str]:
     """Credential for a stdio MCP process, supplied by the client that launched the server.
 
