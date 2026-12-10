@@ -1,0 +1,97 @@
+%% Secure Knowledge Assistant — derived from backend/src (composition: application/wiring.py)
+flowchart TB
+  classDef store fill:#e8f4fc,stroke:#1565c0,stroke-width:2px
+  classDef external fill:#fff3e0,stroke:#ef6c00,stroke-width:2px
+  classDef security fill:#fce4ec,stroke:#c62828,stroke-width:2px
+  classDef ingest fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
+
+  subgraph CLIENTS["Clients"]
+    FE["Next.js chat UI\nfrontend/app"]
+    HTTP["HTTP clients / OpenAPI /docs"]
+    CLAUDE["Claude Desktop or MCP host\nstdio or streamable-http"]
+  end
+
+  subgraph ADAPTERS["REST and MCP adapters"]
+    FAST["FastAPI\nGET /health · POST /ask"]
+    MCPS["FastMCP server\nsearch_knowledge · get_document_section · list_sources"]
+  end
+
+  subgraph CORE["KnowledgeAssistantService · assistant/service.py"]
+    GUARD["Request guard + rate limiter"]
+    SVC["Orchestration: ask · search · tools"]
+    WF["GroundedAnswerWorkflow\nLangGraph StateGraph"]
+    DTOOLS["DocumentTools\ncatalog + policy re-check"]
+    CONV["ConversationStore"]
+  end
+
+  subgraph AUTHZ["API authentication and team authorization"]
+    AUTH["Authenticator\nBearer ska_* API keys · InMemoryApiKeyStore"]
+    POLICY["policy.py\nHR · Finance · General\npermitted classifications + tenant"]
+  end
+
+  subgraph AUDIT["Audit logging"]
+    AUD["src.security.audit\nJSON request_completed · security_signal\nsecret redaction"]
+  end
+
+  subgraph RETRIEVAL["Secure retrieval pipeline"]
+    EV["EvidenceRetriever\nsimilarity floor · dedup · version authority"]
+    SR["SecureRetriever\nnative Qdrant payload filters"]
+    CACHE["AuthorizedResultCache\nprincipal-scoped · TTL · re-validate on read"]
+    RER["OnnxCrossEncoder\nms-marco-MiniLM rerank"]
+  end
+
+  subgraph INGEST["Document ingestion (CLI, not HTTP)"]
+    CLI["scripts/ingest_assignment\nscripts/ingest_corpus"]
+    PARSE["markdown_source · ingest.py\nvalidate metadata · chunking.py"]
+    CAT["DocumentCatalog\nin-memory at API startup"]
+  end
+
+  subgraph ONNX["Local embeddings"]
+    EMB["OnnxEmbedder\nBGE-small-en-v1.5 · ONNX Runtime"]
+    HF["Hugging Face Hub\npinned model artifacts"]
+  end
+
+  subgraph LLM["Chat model OpenAI-compatible · chat_model.py"]
+    GROQ["Groq chat completions"]
+    OLL["Ollama LLM_BASE_URL fallback"]
+  end
+
+  QD[("Qdrant vector store\nassignment_chunks / knowledge_chunks\npayload: tenant · classification · lifecycle")]:::store
+
+  FE --> FAST
+  HTTP --> FAST
+  CLAUDE -->|"SKA_API_KEY or Authorization"| MCPS
+
+  FAST --> GUARD
+  MCPS --> GUARD
+  GUARD --> AUTH
+  AUTH --> POLICY
+  GUARD --> AUD
+  GUARD --> SVC
+  SVC --> WF
+  SVC --> DTOOLS
+  SVC --> CONV
+  SVC --> SR
+
+  WF --> EV
+  EV --> SR
+  EV --> EMB
+  EV --> RER
+  SR --> CACHE
+  SR --> QD
+  DTOOLS --> CAT
+  DTOOLS --> POLICY
+
+  WF --> GROQ
+  WF --> OLL
+
+  CLI --> PARSE
+  PARSE --> EMB
+  PARSE --> QD
+  PARSE --> CAT
+  HF -.-> EMB
+  HF -.-> RER
+
+  class AUTH,POLICY,AUD security
+  class CLI,PARSE,CAT ingest
+  class GROQ,OLL,HF external

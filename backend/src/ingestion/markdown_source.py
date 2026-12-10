@@ -185,6 +185,7 @@ def markdown_to_ingestion_record(
     body: str,
     *,
     tenant_id: str = DOCUMENTED_TENANT_ID,
+    subsections: bool = True,
 ) -> dict[str, object]:
     missing = _REQUIRED_FRONTMATTER - set(meta)
     if missing:
@@ -209,7 +210,7 @@ def markdown_to_ingestion_record(
         "status": status.value,
         "effective_date": iso_date,
         "published_date": iso_date,
-        "sections": extract_sections(body),
+        "sections": extract_sections(body, subsections=subsections),
     }
     if owner_team is not None:
         raw["owner_team"] = owner_team.value
@@ -277,6 +278,7 @@ def load_assignment_markdown(
     *,
     files: Sequence[Path] | None = None,
     tenant_id: str = DOCUMENTED_TENANT_ID,
+    subsections: bool = True,
 ) -> MarkdownLoadReport:
     """Parse and validate every Markdown file; build ingestion payloads for valid files."""
     report = MarkdownLoadReport()
@@ -289,7 +291,9 @@ def load_assignment_markdown(
             continue
         meta, body = parse_frontmatter(path.read_text(encoding="utf-8"))
         report.accepted_documents.append(
-            markdown_to_ingestion_record(path, meta, body, tenant_id=tenant_id)
+            markdown_to_ingestion_record(
+                path, meta, body, tenant_id=tenant_id, subsections=subsections
+            )
         )
 
     # Deterministic ingest order: same document_id ascending version, then path name.

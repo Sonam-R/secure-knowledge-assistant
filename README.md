@@ -10,65 +10,11 @@ A Python application that answers questions over **private documents** using ret
 
 ---
 
-## Architecture
+## System Architecture
 
-```mermaid
-flowchart TB
-  subgraph clients [Clients]
-    HTTP[HTTP client / Swagger]
-    MCP[MCP client stdio or HTTP]
-  end
+![Secure Knowledge Assistant system architecture](docs/architecture.png)
 
-  subgraph api_layer [Adapters]
-    FAST[FastAPI POST /ask GET /health]
-    MCPS[MCP server 3 tools]
-  end
-
-  subgraph core [KnowledgeAssistantService]
-    AUTH[Authenticator API keys]
-    SVC[Service orchestration]
-    WF[LangGraph GroundedAnswerWorkflow]
-    TOOLS[DocumentTools]
-  end
-
-  subgraph retrieval [Secure retrieval]
-    RET[SecureRetriever]
-    EV[EvidenceRetriever embed + rerank]
-    CACHE[AuthorizedResultCache]
-  end
-
-  subgraph data [Data plane]
-    ING[Ingestion chunking + catalog]
-    EMB[ONNX BGE embeddings]
-    RER[Cross-encoder reranker]
-    QD[(Qdrant)]
-  end
-
-  subgraph external [External optional]
-    GROQ[Groq chat API]
-    OLL[Ollama OpenAI shim]
-  end
-
-  HTTP --> FAST
-  MCP --> MCPS
-  FAST --> SVC
-  MCPS --> SVC
-  SVC --> AUTH
-  AUTH --> SVC
-  SVC --> WF
-  SVC --> TOOLS
-  SVC --> RET
-  WF --> EV
-  EV --> RET
-  RET --> CACHE
-  RET --> QD
-  ING --> EMB
-  ING --> QD
-  EV --> EMB
-  EV --> RER
-  WF --> GROQ
-  WF --> OLL
-```
+The diagram reflects the composition root in `backend/src/application/wiring.py`: clients call **FastAPI** (`POST /ask`) or **FastMCP** (three tools); both paths authenticate with the same **Bearer API keys**, enforce **team-based authorization** via `policy.py`, emit **structured audit logs**, and share `KnowledgeAssistantService`. **Ingestion** is CLI-only (`ingest_assignment` / `ingest_corpus`): validate metadata → chunk → **OnnxEmbedder** → **Qdrant**. At query time, **SecureRetriever** applies native Qdrant payload filters plus post-checks; **EvidenceRetriever** embeds, **reranks** with the ONNX cross-encoder, and feeds the **LangGraph** `GroundedAnswerWorkflow`, which calls **Groq** or **Ollama** (OpenAI-compatible). **Claude** integrates as an MCP **client** (stdio or HTTP), not as the chat model. Editable source: [`docs/architecture.mmd`](docs/architecture.mmd).
 
 Authorization runs **inside** the vector query (native Qdrant payload filters) and again in application code. The LLM never receives tool definitions on the grounded-answer path and never sees documents that failed policy checks.
 
