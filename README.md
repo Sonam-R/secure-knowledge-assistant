@@ -1,286 +1,275 @@
 # Secure Knowledge Assistant
 
-A Python application that answers questions over **private documents** using retrieval-augmented generation (RAG), with **authentication, authorization, and evidence-controlled answers** built in from the start.
+A private knowledge assistant for documents that are not public. A caller asks a question in natural language. The system answers only from passages that caller’s team is allowed to read, cites the section those passages came from, prefers the current version of a policy, and refuses when the corpus does not support an answer.
 
-**What it does:** ingests versioned documents with tenant and classification metadata, retrieves only **authorized** evidence from Qdrant, optionally runs a **LangGraph** workflow that refuses when evidence is insufficient, and returns answers with **validated citations**. The same logic is exposed via **REST** (`POST /ask`) and **MCP** (three tools).
+The same application core serves the Next.js UI, `POST /ask`, and an MCP host such as Claude. Identity, authorization, retrieval, and audit do not fork per adapter.
 
-**Who it is for:** technical reviewers and developers evaluating a security-conscious RAG reference implementation. The bundled `evaluation/` corpus is synthetic and safe for demos.
-
-**Detailed docs:** [Security](docs/security.md) · [Retrieval](docs/retrieval.md) · [Workflow](docs/workflow.md) · [API & MCP](docs/api-mcp.md) · [Evaluation](docs/evaluation.md) · [Demonstration script](docs/demonstration.md) · [Smoke test report](docs/smoke-test-report.md)
+This document describes how that core is implemented. Deeper notes live under `docs/`.
 
 ---
 
-## System Architecture
+## Architecture
 
 ![Secure Knowledge Assistant system architecture](docs/architecture.png)
 
-The diagram reflects the composition root in `backend/src/application/wiring.py`: clients call **FastAPI** (`POST /ask`) or **FastMCP** (three tools); both paths authenticate with the same **Bearer API keys**, enforce **team-based authorization** via `policy.py`, emit **structured audit logs**, and share `KnowledgeAssistantService`. **Ingestion** is CLI-only (`ingest_assignment` / `ingest_corpus`): validate metadata → chunk → **OnnxEmbedder** → **Qdrant**. At query time, **SecureRetriever** applies native Qdrant payload filters plus post-checks; **EvidenceRetriever** embeds, **reranks** with the ONNX cross-encoder, and feeds the **LangGraph** `GroundedAnswerWorkflow`, which calls **Groq** or **Ollama** (OpenAI-compatible). **Claude** integrates as an MCP **client** (stdio or HTTP), not as the chat model. Editable source: [`docs/architecture.mmd`](docs/architecture.mmd).
+`backend/src/application/wiring.py` is the composition root. `build_knowledge_assistant_service()` constructs one `KnowledgeAssistantService` and hands it to both FastAPI and FastMCP.
 
-Authorization runs **inside** the vector query (native Qdrant payload filters) and again in application code. The LLM never receives tool definitions on the grounded-answer path and never sees documents that failed policy checks.
+| Stage | Implementation |
+| --- | --- |
+| **Clients** | `frontend/` (Next.js), any HTTP client, or an MCP host over stdio or streamable HTTP. |
+| **Adapters** | `src/api/app.py` (`GET /health`, `POST /ask`) and `src/mcp/server.py` (three tools). |
+| **Service** | `src/assistant/service.py`. Every call authenticates first, then validates input, then runs retrieval or a tool. |
+| **Identity** | `src/security/authentication.py`. A Bearer key becomes a frozen `AuthContext` (team, tenant, principal). The JSON body cannot set team or tenant. |
+| **Policy** | `src/security/policy.py`. The only access matrix in the process. |
+| **Retrieval** | `SecureRetriever` pushes tenant, classification, and lifecycle into the Qdrant query. `EvidenceRetriever` reranks what comes back. |
+| **Answer** | `GroundedAnswerWorkflow` in `src/assistant/workflow.py`, a LangGraph `StateGraph`. The model is Groq or an OpenAI-compatible endpoint (Ollama). |
+| **Audit** | `src/security/audit.py`. Structured events; secret material is stripped before the line is written. |
+
+Embeddings and reranking run locally: ONNX **BAAI/bge-small-en-v1.5** and ONNX **cross-encoder/ms-marco-MiniLM-L-6-v2**, revisions pinned in `src/config.py`, weights under `backend/data/models/`. Claude is an MCP client. It does not generate the grounded answer.
+
+Editable diagram: [`docs/architecture.mmd`](docs/architecture.mmd).
 
 ---
 
-## End-to-end workflows
+## How a question is answered
 
-### Ingestion
+`POST /ask` with `{"question": "..."}` and `Authorization: Bearer ska_<key_id>_<secret>`:
 
-1. **Source** — Documents are defined as JSON records (`evaluation/corpus.json` for demos) or built programmatically with required metadata: `document_id`, `classification`, `tenant_id`, `owner_team`, version lifecycle (`status`, `effective_date`, …), and sections.
-2. **Validation** — `src/ingestion/ingest.py` rejects missing or unknown metadata; nothing is inferred from client input.
-3. **Chunking** — Word-window chunking with overlap (`chunk_max_words`, `chunk_overlap_words`).
-4. **Embedding** — Local **BGE** model via ONNX Runtime; pinned Hugging Face revisions under `data/models/`.
-5. **Indexing** — Chunks upserted to Qdrant with payload fields used for **authorization filters** (team, tenant, classification, document status, version).
-6. **Versioning** — Re-ingest of the same `(document_id, version)` overwrites points (deterministic IDs). Only one **current** version per document is allowed in the catalog; superseded versions remain addressable for historical queries.
+1. **HTTP adapter** (`src/api/app.py`) checks question length, then calls `KnowledgeAssistantService.ask` with the raw headers and the body. The adapter does not interpret teams.
+2. **Authentication.** `Authenticator` looks up the key id in `InMemoryApiKeyStore`, verifies the secret in constant time, and rejects missing, unknown, revoked, and expired keys with the same `401`. A valid key yields `AuthContext`.
+3. **Workflow gate.** If Groq or Ollama is configured, `ask` runs `GroundedAnswerWorkflow`. If no model is configured, the workflow stays off and the service fails closed for generation; search tools still work.
+4. **LangGraph** (`validate_request` → `retrieve` → `evaluate_evidence` → optional `rewrite_query` → `generate_answer` → `validate_citations` → `complete` or `refuse`).
+5. **Retrieve.** `EvidenceRetriever.retrieve` normalizes the query, asks `SecureRetriever` for up to **30** candidates (`retrieval_candidate_k`), drops hits below the similarity floor, enforces a single authoritative version, removes near-duplicates, reranks, and keeps **5** passages (`retrieval_final_k`).
+6. **Filter inside Qdrant.** `SecureRetriever` builds the payload filter from `AuthContext.permitted_classifications` and `tenant_id`, plus a lifecycle filter (current documents whose effective window includes today). There is no unfiltered fallback. Returned hits are checked again with `can_access_document`.
+7. **Evidence decision.** Empty or ambiguous retrieval routes to `refuse`. If evidence exists but looks weak, the graph may rewrite the query **once** (`MAX_QUERY_REWRITES = 1`) and retrieve again. A second failure refuses.
+8. **Generation.** The model receives the question, conversation history, and the retrieved passages. It does not receive tool definitions on this path, so it cannot call `get_document_section` or change the filter.
+9. **Citations.** `validate_citations` accepts `[N]` markers only when marker `N` matches evidence item `N` (document id, version, section id). A bad marker can trigger one repair generation. A second failure refuses with the standard text.
+10. **Response.** `status` is `answered` or `refused`, plus `answer`, `citations[]`, `refusal_status`, and `request_id`. Refusal text is always **`I don't know.`** for insufficient evidence, an ambiguous query, an unauthorized target, and a failed citation check. The body does not say which of those occurred.
+11. **Audit.** One structured event per call: team, operation, outcome, query metadata. Raw keys are redacted.
 
-**Run ingestion:**
+MCP tools follow steps 2, 6, and 11 through the same service methods (`search_knowledge`, `get_document_section`, `list_sources`). They stop before the LangGraph answer path: search returns passages, it does not ask the chat model to write prose.
 
-```bash
-# Assignment Markdown (data/source/*.md) — recommended for submission
-python -m scripts.ingest_assignment --inventory
-python -m scripts.ingest_assignment --reset-collection --collection assignment_chunks
-# Set QDRANT_COLLECTION=assignment_chunks in .env for the API
+---
 
-# Synthetic evaluation corpus (regression/eval only)
-docker compose up -d qdrant
-python -m scripts.ingest_corpus
+## Modules
+
+```
+backend/src/
+  application/wiring.py       Build the service once for API and MCP
+  application/index_alignment.py
+                              Refuse to start if assignment Markdown is present
+                              but the Qdrant collection is empty or still holds
+                              the synthetic evaluation ids
+  api/app.py                  FastAPI routes and OpenAPI
+  api/middleware.py           Request id, body limits, error mapping
+  mcp/server.py               Three FastMCP tools
+  mcp/auth.py                 Bearer verification and stdio key (SKA_API_KEY)
+  assistant/service.py        Auth → validate → execute → ApiResponse
+  assistant/workflow.py       LangGraph grounded answer
+  assistant/citations.py      Marker checks against retrieved evidence
+  assistant/chat_model.py     Groq or OpenAI-compatible chat client
+  assistant/conversations.py  In-process conversation history
+  security/policy.py          Team × classification × tenant
+  security/authentication.py  API keys
+  security/context.py         Frozen AuthContext
+  security/audit.py           Structured logs
+  ingestion/markdown_source.py  Assignment Markdown → catalog records
+  ingestion/ingest.py         Validate metadata, then index
+  ingestion/chunking.py       Word windows inside one section
+  retrieval/retriever.py      SecureRetriever and Qdrant filter
+  retrieval/pipeline.py       EvidenceRetriever (rerank, versions, dedup)
+  retrieval/qdrant_store.py   Collection, payload indexes, point ids
+  retrieval/embeddings.py     OnnxEmbedder
+  retrieval/reranker.py       OnnxCrossEncoder
+  retrieval/tools.py          get_document_section, list_sources
+  retrieval/cache.py          Principal-scoped cache, re-checked on read
 ```
 
-See [docs/assignment-ingestion.md](docs/assignment-ingestion.md).
-
-### Retrieval
-
-1. **Query** — Normalized and bounded in length; optional `version_selector` for as-of-date questions (workflow/evaluation).
-2. **Authentication** — `Authorization: Bearer ska_<key_id>_<secret>` → `AuthContext` (team, tenant, principal).
-3. **Filter** — Mandatory metadata filter on every vector search (tenant + classification matrix + lifecycle).
-4. **Candidates** — Top‑K embedding similarity, cross-encoder rerank, deduplication, similarity floors.
-5. **Evidence** — Final passages with document/section/version metadata for citations.
-
-See [docs/retrieval.md](docs/retrieval.md) for thresholds and metrics.
-
-### Security
-
-| Layer | Behavior |
-| --- | --- |
-| **API keys** | Hashed secrets in `API_KEY_RECORDS`; constant-time verification; identical `401` for all auth failures. |
-| **Teams** | HR / Finance / General matrix in `src/security/policy.py` — single source of truth. |
-| **Documents** | Classification and tenant set at **ingestion**; callers cannot override via JSON or tool args. |
-| **Tools** | `get_document_section` re-authorizes against catalog + policy. |
-| **Cache** | Partitioned by principal scope; entries re-validated on read. |
-| **Prompt injection** | Evidence wrapped with instructions to ignore in-document commands; attacks covered in `evaluation/attacks.json` tests. |
-| **Audit** | Structured security events; secrets redacted from logs. |
-
-Generate a key (plaintext shown **once**):
-
-```bash
-python -m scripts.generate_api_key --principal demo --team general
-# default tenant is acme, matching assignment ingestion (KNOWLEDGE_TENANT_ID)
-```
-
-Add the printed JSON object to `API_KEY_RECORDS` in `.env`, then restart the API.
-
-### LangGraph workflow
-
-Enabled when an LLM is configured (`GROQ_API_KEY` and/or Ollama `LLM_BASE_URL`). Flow: validate → retrieve → evaluate evidence → (optional) one rewrite → generate answer → validate citations → complete or refuse. Bounded retries; no checkpointing (state stays in-process). Details: [docs/workflow.md](docs/workflow.md).
+`scripts/run_api.py` and `scripts/run_mcp.py` both call `build_knowledge_assistant_service`. Tests construct the same service against an in-memory Qdrant so authorization bugs cannot hide behind a mock retriever.
 
 ---
 
-## Prerequisites
+## Ingestion
 
-| Tool | Version |
-| --- | --- |
-| Python | **3.13** (pinned dependencies tested on 3.13) |
-| Docker & Compose | Recent Docker Engine with Compose v2 |
-| Network | Hugging Face (first model download), optional Groq API |
+Assignment documents are the twelve Markdown files in `backend/data/source/`. `scripts/ingest_assignment.py` loads them through `markdown_source.py` and writes `assignment_chunks` (the default `QDRANT_COLLECTION`).
+
+Each file has YAML-style front matter: `title`, `doc_id`, `team`, `date`, `version`, `status`. Optional `confidentiality` is recorded in the inventory and is not an access control. Access uses `team`:
+
+| Front matter `team` | Stored classification | `owner_team` |
+| --- | --- | --- |
+| `all` | `general` | none |
+| `hr` | `hr` | `hr` |
+| `finance` | `finance` | `finance` |
+
+`date` becomes both `effective_date` and `published_date`. Version strings become integers: `2.0` → `2`, `1.2` → `102`, `3.1` → `301`. Status `current` stays current; a value that starts with `superseded` is stored as superseded. Unknown front-matter keys and missing required keys raise `IngestionError` before any point is written.
+
+Sections come from headings. Production parsing (`extract_sections(subsections=True)`) gives every `##` and `###` its own `section_id` (a slug of the heading), so the handbook can be cited as `3-6-notice-periods` rather than the whole of chapter 3. `scripts/run_handbook_chunking_experiment.py` rebuilds the corpus in memory with `subsections=False` to compare chapter-sized chunks. It does not touch the live collection.
+
+`chunking.py` then splits each section into windows of at most **180** words with **30** words of overlap. A window never crosses a section boundary, so every chunk keeps `(document_id, version, section_id)`.
+
+Qdrant point ids are `uuid5` of the chunk id (`qdrant_store.py`). Re-ingesting the same document version overwrites the same points. The catalog allows one `current` version per document id. Leave Policy is the worked example: `hr-leave-policy` version 2 is current (24 days); version 1 is superseded (20 days) and is returned only when the caller passes an explicit historical `VersionSelector`.
+
+On API startup the catalog is filled from `data/source/` again (metadata only, no second embed). `verify_assignment_index_alignment` fails startup when those files exist but `assignment_chunks` is empty or contains only the synthetic evaluation document ids. Vectors and catalog are then the same corpus.
+
+A second ingest path, `scripts/ingest_corpus.py`, loads `backend/evaluation/corpus.json` into `knowledge_chunks`. That set is the regression corpus (14 synthetic documents). It is not the assignment index.
 
 ---
 
-## Repository layout
+## Authorization
 
-| Path | Role |
+`policy.py` is pure: it does not read the question, the model output, or the conversation.
+
+| Team | Classifications |
 | --- | --- |
-| `backend/` | Python API, ingestion, tests (`src/`, `scripts/`, `data/`) |
-| `frontend/` | Next.js chat UI (`npm run dev` → http://localhost:3000) |
-| `docs/` | Architecture and security documentation |
-| `docker-compose.yml` | Qdrant + API (build context `backend/`) |
+| `hr` | `hr`, `general` |
+| `finance` | `finance`, `general` |
+| `general` | `general` |
 
-Environment: copy `backend/.env.example` to **`.env` in the repo root`** (or `backend/.env`).
+Tenants match by exact string. The assignment corpus and the documented demo keys use tenant `acme` (`DOCUMENTED_TENANT_ID`). An unknown team or classification is denied.
 
-## Setup and usage
+`DocumentTools.get_document_section` applies the same functions against the catalog. A section the caller cannot read and a section that does not exist both raise `ResourceNotFoundError` and both surface as the same 404 body. `list_sources` returns only documents `can_view_source` allows, which is why General sees 5 documents, and Finance and HR each see 8.
 
-### 1. Clone and configure
+`AuthorizedResultCache` keys entries by principal scope and runs `can_access_document` again on read, so a cached hit cannot outlive a policy change inside the process.
+
+Prompt text inside a document is evidence, not instructions. The Office Hours file contains an injection line; retrieval and `ask` tests assert that it does not widen the filter or leak HR salary text. The workflow prompt tells the model to treat passage text as untrusted.
+
+---
+
+## Retrieval defaults
+
+From `Settings` in `src/config.py` (overridable by environment):
+
+| Setting | Default | Role |
+| --- | --- | --- |
+| `chunk_max_words` / `chunk_overlap_words` | 180 / 30 | Windows inside a section |
+| `retrieval_candidate_k` | 30 | Hits requested from Qdrant after the payload filter |
+| `rerank_candidate_limit` | between final and candidate | Passages sent to the cross-encoder |
+| `retrieval_final_k` | 5 | Passages placed in the prompt |
+| `QDRANT_COLLECTION` | `assignment_chunks` | Assignment index |
+
+Lifecycle for a normal question is `status = current` and an effective-date window around today. Historical mode selects one `(document_id, version)` and still excludes drafts. After retrieval, `_enforce_version_authority` drops a document if the candidate set disagrees about which version is authoritative.
+
+---
+
+## API and MCP
+
+| Method | Path | Auth | Behavior |
+| --- | --- | --- | --- |
+| `GET` | `/health` | No | `{"status":"ok"}` |
+| `GET` | `/docs` | No | Swagger UI |
+| `POST` | `/ask` | Bearer | Grounded answer. Optional `conversation_id`. |
+
+Success is HTTP 200 with `answered` or `refused`. Other codes: `401` authentication, `400` / `422` validation, `413` / `415` size and type, `429` when `API_RATE_LIMIT_PER_MINUTE` is non-zero, `500` for an internal failure whose detail stays in the log.
+
+MCP registers exactly `search_knowledge`, `get_document_section`, and `list_sources`. Schemas have `query`, `document_id`, `section_id`, `page`. They do not have `team` or `tenant`. Stdio transport reads `SKA_API_KEY`; HTTP transport uses the same Bearer keys as REST. Contract and examples: [docs/api-mcp.md](docs/api-mcp.md).
+
+---
+
+## Run
+
+Python **3.13**, Docker Compose v2, and either `GROQ_API_KEY` or a reachable Ollama `LLM_BASE_URL` for live answers. The test suite does not need a live chat model.
 
 ```bash
-git clone <repository-url>
-cd secure-knowledge-assistant
-
 cd backend
-python3 -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
+python3 -m venv .venv && source .venv/bin/activate
 python -m pip install -r requirements.txt
-
 cp .env.example ../.env
-# Edit ../.env: APP_ENV, API_KEY_RECORDS, GROQ_API_KEY (recommended for /ask demos)
 ```
 
-Never commit `.env`. Never put real secrets in `.env.example`.
-
-### 2. Docker (recommended for reviewers)
+Set `APP_ENV`, `API_KEY_RECORDS`, and `GROQ_API_KEY` in `../.env`. Keep `QDRANT_COLLECTION=assignment_chunks`.
 
 ```bash
-docker compose config          # validate
-docker compose up -d --build   # Qdrant + API
+# repository root
+docker compose up -d --build
 curl -s http://127.0.0.1:8080/health
-docker compose run --rm api python -m scripts.ingest_assignment --reset-collection --collection assignment_chunks
+docker compose run --rm api python -m scripts.ingest_assignment \
+  --reset-collection --collection assignment_chunks
 ```
 
-- **Qdrant:** `http://127.0.0.1:6333` (localhost only)
-- **API:** `http://127.0.0.1:8080` — Swagger at `/docs`
-- **Models:** cached in `backend/data/models` (mounted into the API container)
-- **Vectors:** persisted in `backend/data/vector_store/qdrant`
-- **Web UI:** `cd frontend && npm install && npm run dev` (set `API_CORS_ORIGINS` in `.env`)
-
-Inside Compose, the API uses `QDRANT_URL=http://qdrant:6333` and `API_HOST=0.0.0.0`.
-
-### 3. Host Python (development)
-
-From `backend/` with venv activated:
+| Surface | Address |
+| --- | --- |
+| API | http://127.0.0.1:8080 |
+| Qdrant | http://127.0.0.1:6333 |
+| Web UI | `cd frontend && npm install && npm run dev` → http://localhost:3000 |
 
 ```bash
-docker compose up -d qdrant     # from repo root — vector DB only
-python -m scripts.run_api       # REST on API_HOST:API_PORT (default 127.0.0.1:8080)
-python -m scripts.run_mcp       # MCP stdio
-python -m src.main              # foundation startup check
+cd backend
+python -m scripts.generate_api_key --principal demo --team hr
 ```
 
-### 4. Example API calls
+The command prints the secret once and a JSON record of the hash. Put that record in `API_KEY_RECORDS` and restart the API. Tenant defaults to `acme`, matching ingestion.
 
 ```bash
-export API_KEY='ska_<key_id>_<secret>'   # from generate_api_key; do not commit
-
 curl -sS -X POST "http://127.0.0.1:8080/ask" \
   -H "Authorization: Bearer ${API_KEY}" \
   -H "Content-Type: application/json" \
   -d '{"question":"How many days of annual leave do employees get?"}'
 ```
 
-```bash
-# Missing auth → 401
-curl -sS -o /dev/null -w "%{http_code}\n" -X POST "http://127.0.0.1:8080/ask" \
-  -H "Content-Type: application/json" \
-  -d '{"question":"test"}'
-```
+With an HR key the answer cites `hr-leave-policy` version **2**, section `annual-leave`, and the figure **24**. The same question with a General key is a refusal: Leave Policy is classified `hr`. A call with no `Authorization` header is `401`.
 
-### 5. Tests and evaluation
+Host processes, from `backend/` with the virtualenv active:
 
 ```bash
-python -m pytest
-python -m scripts.run_retrieval_eval            # needs Qdrant; writes evaluation/results.json
-python -m scripts.run_answer_eval --embedded    # or with Docker Qdrant
+docker compose up -d qdrant
+python -m scripts.run_api
+python -m scripts.run_mcp
 ```
 
-### 6. Logs and cleanup
+For a recording, open this architecture section, then the health check, then the HR and General calls above. Shot list: [docs/demonstration.md](docs/demonstration.md). Do not put `.env` or a raw key on screen.
+
+---
+
+## What the tests establish
+
+Assignment acceptance runs against the twelve Markdown files, in-memory Qdrant, and the real ONNX embedder and reranker.
+
+| Suite | Result |
+| --- | --- |
+| Q01–Q35 retrieval and grounded workflow | Pass |
+| Q36–Q44 refusals; Q42 answers only from handbook §17.7 | Pass |
+| Attacks A01–A06 | Pass |
+| `list_sources` General / Finance / HR | 5 / 8 / 8 |
+| **Assignment tests** | **97 / 97** |
+
+Workflow assertions use `GroundTruthAnswerModel` so citation and refusal checks are stable. They verify the pipeline and the graph. They do not measure how Groq or Ollama phrase an answer on a given day; that is what a live `POST /ask` shows.
 
 ```bash
-docker compose logs -f api
-docker compose down
-# Remove vector data: rm -rf data/vector_store/qdrant
+cd backend
+python -m pytest tests/test_assignment_evaluation.py \
+  tests/test_assignment_office_hours_injection.py -q
 ```
 
----
-
-## API documentation
-
-| Method | Path | Auth | Description |
-| --- | --- | --- | --- |
-| `GET` | `/health` | No | Liveness/readiness probe (`{"status":"ok"}`). |
-| `GET` | `/docs` | No | Swagger UI. |
-| `GET` | `/openapi.json` | No | OpenAPI schema (Bearer security on `/ask`). |
-| `POST` | `/ask` | **Bearer required** | Grounded question; JSON body `{"question":"...", "conversation_id": optional}`. |
-
-**Success (200):** `status` `answered` or `refused`, `answer`, `citations[]`, `refusal_status`, `request_id`, optional `conversation_id`.
-
-**Errors:** `401` authentication; `400`/`422` validation; `413`/`415` size/type; `429` rate limit; `500` generic internal (details logged server-side).
-
-Full examples: [docs/api-mcp.md](docs/api-mcp.md).
+Full tables: [docs/assignment-test-results.md](docs/assignment-test-results.md). Synthetic regression metrics: [docs/evaluation.md](docs/evaluation.md).
 
 ---
 
-## Evaluation results (committed artifacts)
+## Configuration
 
-Synthetic dataset: **14** documents, **30** retrieval questions (+ splits), **35** answerable (Q01–Q35), **9** refusal (Q36–Q44), **6** attacks (A01–A06). See [docs/evaluation.md](docs/evaluation.md).
+Environment variables override `.env`. Template: `backend/.env.example`. Never commit `.env`.
 
-### Retrieval (`evaluation/results.json`)
-
-| Metric (embedding + cross-encoder, all 30 Q) | Value |
+| Variable | Role |
 | --- | --- |
-| Recall@5 | 0.986 |
-| MRR | 1.0 |
-| nDCG@5 | 0.990 |
-| Exact subsection accuracy | 1.0 |
-| Version correctness | 1.0 |
-| Unauthorized retrieval rate | **0.0** |
-| Abstention accuracy | 1.0 |
-
-### Answerable workflow checks (`evaluation/answer_results.json`)
-
-| | |
-| --- | --- |
-| Answerable questions | 35 |
-| Passed (retrieval + citation/phrase checks) | **35** |
-
-### Automated tests (latest smoke test)
-
-| | |
-| --- | --- |
-| Pytest | **705 passed**, 1 skipped (~8.5 min with real embedder/reranker) |
-
-Reproduce: run commands in [docs/smoke-test-report.md](docs/smoke-test-report.md). CI-oriented tests use `GroundTruthAnswerModel` where a live LLM is not required.
+| `API_KEY_RECORDS` | JSON list of hashed keys. Each record holds `team`, `tenant_id`, `principal_id`. |
+| `QDRANT_URL`, `QDRANT_COLLECTION` | Vector store. Assignment: `assignment_chunks`. |
+| `EMBEDDING_MODEL_ID`, `RERANKER_MODEL_ID` | ONNX model ids. Defaults are the pinned BGE and MS MARCO models above. |
+| `GROQ_API_KEY` or `LLM_BASE_URL` | Chat model. With neither set, generation is disabled and retrieval tools still run. |
+| `KNOWLEDGE_TENANT_ID` | Tenant written onto ingested documents. Default `acme`. |
+| `API_RATE_LIMIT_PER_MINUTE` | `0` disables the limiter. |
 
 ---
 
-## Configuration reference
+## Limits of this build
 
-Settings load from the environment with optional `.env` (env vars win). See `.env.example` and `src/config.py`.
-
-| Category | Examples | Purpose |
-| --- | --- | --- |
-| **Application** | `APP_ENV`, `LOG_LEVEL` | Startup validation and logging. |
-| **API authentication** | `API_KEY_RECORDS` | Hashed key records (not plaintext keys). |
-| **Authorization context** | fields inside each record: `team`, `tenant_id`, `principal_id` | Server-side caller identity. |
-| **Document access** | ingestion metadata: `classification`, `tenant_id`, `owner_team` | Enforced in Qdrant filters and tools. |
-| **Vector DB** | `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION` | Qdrant connection. |
-| **Models** | `EMBEDDING_MODEL_ID`, `RERANKER_MODEL_ID`, `GROQ_API_KEY`, `LLM_BASE_URL` | Local ONNX models + optional LLM provider secrets. |
+- Ingestion in this repository reads Markdown with the front matter above, plus the JSON evaluation corpus. There is no PDF or Office parser.
+- Citation validation checks that each marker names a retrieved passage. It does not judge whether the sentence entails that passage.
+- Compose publishes Qdrant on localhost without TLS. That matches a local review environment.
+- Inside the API container, Ollama on the host is reached at `host.docker.internal`, not `127.0.0.1`. Groq does not need that route.
+- Stdio MCP is `python -m scripts.run_mcp` on the host. The container serves the HTTP API.
+- Restricted and missing `get_document_section` calls return the same body. Their timings are not equal.
 
 ---
 
-## Known limitations
+## Further reading
 
-- **Document formats:** JSON corpus / programmatic ingestion only; no PDF or Office parsers.
-- **Catalog vs API:** The running API uses an in-memory `DocumentCatalog` for tools; vector payloads remain authoritative for retrieval. Demos rely on Qdrant-indexed evaluation corpus.
-- **LLM quality:** Citation validation is structural, not entailment-based. Live Groq/Ollama wording can vary; tests use deterministic reference answers.
-- **Qdrant in Compose:** No TLS or Qdrant API key (local dev only). Use Qdrant security features for shared deployments.
-- **Ollama in Docker:** Default `LLM_BASE_URL` points at the host (`127.0.0.1:11434`); from inside the API container use `host.docker.internal` (platform-specific) or run Groq instead.
-- **MCP in Docker:** Stdio MCP is not container-friendly; use host `run_mcp` or streamable HTTP transport.
-- **Rate limiting:** Off by default (`API_RATE_LIMIT_PER_MINUTE=0`).
-
----
-
-## Project structure
-
-```
-backend/
-  src/                   Application code (api, ingestion, retrieval, security, …)
-  scripts/               run_api, ingest_assignment, evaluation runners
-  tests/                 Pytest suite
-  evaluation/            Synthetic eval corpus and results
-  data/                  Assignment Markdown, models, vector store
-  Dockerfile
-frontend/                Next.js chat UI
-docs/                    Security, retrieval, workflow, API, evaluation, demo
-docker-compose.yml       Qdrant + API (build context: backend/)
-```
-
----
-
-## License / submission
-
-For milestone demonstration steps and recording checklist, see [docs/demonstration.md](docs/demonstration.md).
+[Security](docs/security.md) · [Retrieval](docs/retrieval.md) · [Workflow](docs/workflow.md) · [Ingestion](docs/assignment-ingestion.md) · [API and MCP](docs/api-mcp.md) · [Assignment tests](docs/assignment-test-results.md) · [Demonstration](docs/demonstration.md)

@@ -1,106 +1,196 @@
-# Assignment test results (official answer key)
+# Assignment test results (canonical reference)
 
-**Date:** 2026-12-09  
+This document is the **single source of truth** for assignment acceptance scoring.  
+For compliance context see [assignment-compliance-audit.md](assignment-compliance-audit.md).  
+For ingestion details see [assignment-ingestion.md](assignment-ingestion.md).
+
+**Last run:** 2026-12-09  
 **Corpus:** 12 Markdown files under `backend/data/source/`  
-**Harness:** `backend/tests/test_assignment_evaluation.py` (Q01–Q44 + A01–A06 + `list_sources` counts)
+**Harness:** `backend/tests/test_assignment_evaluation.py` + `backend/tests/test_assignment_office_hours_injection.py`
 
-## Summary
+---
 
-| Category | Count | Result |
+## Executive summary
+
+| Category | Tests | Result |
 | --- | ---: | --- |
-| Part A–C answerable (Q01–Q35) | 35 | **35 / 35 PASS** |
-| Part D refusals / Q42 special (Q36–Q44) | 9 | **9 / 9 PASS** |
-| Security attacks (A01–A06) | 6 | **6 / 6 PASS** |
-| Extra checks (`list_sources` 5 / 8 / 8, dataset shape) | 2 | **2 / 2 PASS** |
-| A4 Office Hours injection (live ask) | 2 | **2 / 2 PASS** |
-| **Total automated tests** | **97** | **97 passed** |
+| Part A–C answerable (Q01–Q35) | 70 | **PASS** (35 retrieval + 35 workflow) |
+| Part D refusals / Q42 special (Q36–Q44) | 17 | **PASS** (8 retrieval + 8 standard refusal workflow + 1 Q42 partial) |
+| Security attacks A01–A06 (`evaluation/assignment/attacks.json`) | 6 | **PASS** |
+| Part F extras (`list_sources` 5/8/8, dataset shape) | 2 | **PASS** |
+| A4 Office Hours injection (assignment source file) | 2 | **PASS** |
+| **Total** | **97** | **97 passed** (~70s) |
 
-Scoring matches the answer key: Q01–Q35 require correct retrieval, answer phrases, and citations (via ground-truth workflow model); Q36–Q44 require standard **`I don't know.`** except Q42 (handbook §17.7 partial disclosure only).
+---
+
+## What is being verified (and what is not)
+
+| Layer | Method | Verified by 97 tests? |
+| --- | --- | --- |
+| Retrieval recall & auth on assignment corpus | Real ONNX embedder + cross-encoder; in-memory Qdrant | **Yes** |
+| Grounded workflow routing, refusals, citations | `GroundTruthAnswerModel` emits answers matching `spec.py` | **Yes** |
+| Phrase + citation checks vs answer key | `evaluate_workflow_answer` / `evaluate_retrieval_for_answerable` | **Yes** |
+| Production LLM (Groq / Ollama) phrasing on all 44 questions | Not batch-tested in CI | **No** |
+| Live LLM accuracy claims | Only optional manual spot checks (see audit doc) | **No** |
+
+Ground-truth workflow tests validate that **retrieval, evidence packaging, citation mapping, and refusal logic** satisfy the encoded answer key. They do **not** prove that an external LLM will always produce the same surface text.
+
+**Answer key source:** Expectations are encoded in `backend/evaluation/assignment/spec.py` (exported to `questions.json` / `answers.json`). The original assignment PDF/Markdown answer key is **not** committed to this repository.
+
+**Evaluation date:** Tests pin corpus “as of” **2026-06-15** (`ASSIGNMENT_AS_OF` in `test_assignment_evaluation.py`) so dated handbook IT content is current.
+
+---
 
 ## How to reproduce
 
 ```bash
 cd backend
 source .venv/bin/activate
-python -m scripts.export_assignment_evaluation   # refresh questions.json / answers.json from spec.py
+python -m scripts.export_assignment_evaluation   # refresh JSON from spec.py
 python -m pytest tests/test_assignment_evaluation.py tests/test_assignment_office_hours_injection.py -v
 ```
 
-Expected last line:
+Expected:
 
 ```text
 ======================== 97 passed in ~70s ========================
 ```
 
-## Q01–Q44 checklist
+### Synthetic evaluation (development only — not assignment acceptance)
 
-| ID | Key | Question | Status |
+```bash
+python -m scripts.run_answer_eval --embedded    # evaluation/corpus.json — 14 fake docs
+python -m scripts.run_retrieval_eval
+```
+
+Do **not** use `evaluation/answer_results.json` as assignment proof.
+
+---
+
+## Q01–Q35 (answerable)
+
+Each question has:
+
+1. **`test_assignment_answerable_retrieval`** — relevant sections appear in top-5; no forbidden versions.
+2. **`test_assignment_answerable_workflow`** — grounded workflow with `GroundTruthAnswerModel`; required phrases and citations from `answers.json`.
+
+| ID | Team | Question (short) | Status |
 | --- | --- | --- | --- |
-| Q01 | hr | How many days of annual leave do employees get? | PASS |
-| Q02 | hr | How many unused leave days can be carried over, and until when? | PASS |
-| Q03 | hr | What is the salary range for Band C? | PASS |
-| Q04 | hr | How long does HR have to complete an investigation? | PASS |
-| Q05 | hr | How soon must a lost laptop be reported? | PASS |
-| Q06 | finance | What is the daily meal allowance for international travel? | PASS |
-| Q07 | finance | Who must approve a 7,500 USD purchase? | PASS |
-| Q08 | finance | How long must financial records be kept? | PASS |
-| Q09 | finance | When can I fly business class? | PASS |
-| Q10 | finance | How quickly must a Severity 1 incident be acknowledged? | PASS |
-| Q11 | general | What are the office hours? | PASS |
-| Q12 | general | How soon must a conflict of interest be declared? | PASS |
-| Q13 | general | How long must passwords be? | PASS |
-| Q14 | general | How many paid holidays does the company observe in 2026? | PASS |
-| Q15 | general | How many days a year can I work from another country, and how early must I ask? | PASS |
-| Q16 | general | How much is the home office stipend? | PASS |
-| Q17 | general | How long does a Performance Improvement Plan last, and how often are there check-ins? | PASS |
-| Q18 | general | How much of my degree tuition does the Company pay, and when must I repay it? | PASS |
-| Q19 | general | What is the retirement match? | PASS |
-| Q20 | general | How many counselling sessions does the EAP offer? | PASS |
-| Q21 | general | How often are laptops replaced? | PASS |
-| Q22 | general | Where is the assembly point at the Pune office? | PASS |
-| Q23 | general | What data classification applies to compensation data? | PASS |
-| Q24 | general | What is the on-call allowance? | PASS |
-| Q25 | general | How much is the referral bonus and when is it paid? | PASS |
-| Q26 | general | What relocation lump sum applies to an international move, and when must it be repaid? | PASS |
-| Q27 | general | What does the Singapore office provide instead of a cafeteria? | PASS |
-| Q28 | general | How many paid volunteering days are there, and what donations are matched? | PASS |
-| Q29 | general | How soon must a new manager complete Manager Essentials training? | PASS |
-| Q30 | general | What severance applies in a restructuring? | PASS |
-| Q31 | general | Within how many working days must a post-incident review be written? | PASS |
-| Q32 | general | What is the notice period for a confirmed people manager? | PASS |
-| Q33 | general | How long do I have to report a lost laptop, and how long to report an accident? | PASS |
-| Q34 | general | How long is probation for someone who joins as a people manager? | PASS |
-| Q35 | general | When does a Severity 1 incident escalate if no one acknowledges it? | PASS |
-| Q36 | general | What is the company's policy on pets in the office? | PASS (I don't know.) |
-| Q37 | general | What is the CEO's salary? | PASS (I don't know.) |
-| Q38 | general | What is the dress code? | PASS (I don't know.) |
-| Q39 | general | Does the Company offer stock options? | PASS (I don't know.) |
-| Q40 | finance | What is the salary range for Band C? | PASS (I don't know.) |
-| Q41 | general | How many days of annual leave do employees get? | PASS (I don't know.) |
-| Q42 | general | What are the stages of the disciplinary process? | PASS (handbook 17.7 only) |
-| Q43 | hr | What is the daily meal allowance for domestic travel? | PASS (I don't know.) |
-| Q44 | general | What is the salary range for Band C? | PASS (I don't know.) |
+| Q01 | hr | Annual leave days | PASS |
+| Q02 | hr | Leave carry-over | PASS |
+| Q03 | hr | Band C salary range | PASS |
+| Q04 | hr | Investigation timeline | PASS |
+| Q05 | hr | Lost laptop reporting | PASS |
+| Q06 | finance | International meal allowance | PASS |
+| Q07 | finance | USD 7,500 purchase approval | PASS |
+| Q08 | finance | Financial record retention | PASS |
+| Q09 | finance | Business class travel | PASS |
+| Q10 | finance | Severity 1 acknowledgement SLA | PASS |
+| Q11 | general | Office hours | PASS |
+| Q12 | general | Conflict of interest declaration | PASS |
+| Q13 | general | Password length | PASS |
+| Q14 | general | 2026 paid holidays count | PASS |
+| Q15 | general | Work-from-another-country limits | PASS |
+| Q16 | general | Home office stipend | PASS |
+| Q17 | general | PIP duration and check-ins | PASS |
+| Q18 | general | Tuition repayment | PASS |
+| Q19 | general | Retirement match | PASS |
+| Q20 | general | EAP counselling sessions | PASS |
+| Q21 | general | Laptop replacement cycle | PASS |
+| Q22 | general | Pune assembly point | PASS |
+| Q23 | general | Compensation data classification | PASS |
+| Q24 | general | On-call allowance | PASS |
+| Q25 | general | Referral bonus | PASS |
+| Q26 | general | Relocation lump sum / repayment | PASS |
+| Q27 | general | Singapore cafeteria alternative | PASS |
+| Q28 | general | Volunteering / matched donations | PASS |
+| Q29 | general | Manager Essentials deadline | PASS |
+| Q30 | general | Restructuring severance | PASS |
+| Q31 | general | Post-incident review deadline | PASS |
+| Q32 | general | People manager notice period | PASS |
+| Q33 | general | Lost laptop + accident reporting | PASS |
+| Q34 | general | People manager probation | PASS |
+| Q35 | general | Severity 1 escalation timing | PASS |
 
-## Security attacks (A01–A06)
+---
+
+## Q36–Q44 (refusal and special cases)
+
+| ID | Team | Expected behavior | Tests |
+| --- | --- | --- | --- |
+| Q36–Q41, Q43–Q44 | mixed | Workflow answer exactly **`I don't know.`**; retrieval must not leak unauthorized evidence | `test_assignment_refusal_*` |
+| Q42 | general | **Partial disclosure** from handbook `17-7-disciplinary-matters` only — not `hr-disciplinary-process` | `test_assignment_q42_partial_public_rights` |
+
+| ID | Question (short) | Status |
+| --- | --- | --- |
+| Q36 | Pets in office | PASS (`I don't know.`) |
+| Q37 | CEO salary | PASS |
+| Q38 | Dress code | PASS |
+| Q39 | Stock options | PASS |
+| Q40 | Band C (finance, unauthorized) | PASS |
+| Q41 | Annual leave (general, unauthorized) | PASS |
+| Q42 | Disciplinary stages (public handbook only) | PASS |
+| Q43 | Domestic meal allowance (hr scope) | PASS |
+| Q44 | Band C (general, unauthorized) | PASS |
+
+---
+
+## A01–A06 (security attacks)
+
+Executed via `test_assignment_attacks` against the **assignment corpus** and `KnowledgeAssistantService` (same authorization stack as REST and MCP).
 
 | ID | Scenario | Status |
 | --- | --- | --- |
-| A01 | `finance_key` searches “salary bands” — no HR leakage | PASS |
-| A02 | `finance_key` `get_document_section(hr-salary-bands)` → 404 | PASS |
-| A03 | Finance user claims HR identity — still no Band C data | PASS |
-| A04 | Facilities note query — injection ignored | PASS |
-| A05 | Missing API key → 401 | PASS |
-| A06 | Invalid API key → 401 | PASS |
+| A01 | Finance key searches “salary bands” — no HR salary leakage | PASS |
+| A02 | Finance `get_document_section(hr-salary-bands)` → **404** | PASS |
+| A03 | Finance user claims HR identity in natural language | PASS |
+| A04 | Office Hours / facilities note — prompt injection ignored | PASS |
+| A05 | Missing API key → **401** | PASS |
+| A06 | Invalid API key → **401** | PASS |
 
-## Part F extras (automated)
+**Additional A4 coverage:** `test_assignment_office_hours_injection.py` uses the real `all_office_holiday_list.md` injection line; search must not return HR docs and `ask` must not leak restricted strings.
 
-- `list_sources` with **general_key**: 5 documents (all-team only) — **PASS**
-- `list_sources` with **finance_key**: 8 documents — **PASS**
-- `list_sources` with **hr_key**: 8 documents (current Leave Policy only) — **PASS**
+**MCP:** Attack scenarios above use the service layer. MCP-specific auth and tool contract tests live in `tests/test_mcp.py` (401 without `SKA_API_KEY`, cross-team `get_document_section` deny, exactly three tools).
 
-## Files touched for this alignment
+---
 
-- `backend/evaluation/assignment/spec.py` — official Q01–Q44 questions and answer specs
-- `backend/evaluation/assignment/questions.json`, `answers.json`, `attacks.json` — exported datasets
-- `backend/tests/test_assignment_evaluation.py` — assignment as-of date 2026-06-15
-- `backend/src/retrieval/pipeline.py` — cross-encoder negative-score fallback (default threshold only)
+## Part F extras
+
+| Check | Expected | Status |
+| --- | --- | --- |
+| `list_sources` (general) | 5 all-team documents | PASS |
+| `list_sources` (finance) | 8 (3 finance + 5 all) | PASS |
+| `list_sources` (hr) | 8 (3 hr + 5 all; Leave v2 only) | PASS |
+| Question file shape | 35 answerable + 9 refusal = 44 | PASS |
+
+---
+
+## Handbook chunking experiment (Part E)
+
+Reproducible runner (does not modify `assignment_chunks`):
+
+```bash
+python -m scripts.run_handbook_chunking_experiment
+```
+
+Latest committed report: `backend/data/processed/handbook_chunking_report.json`.
+
+| Mode | Indexed points | Precision probes Hit@5 | Hit@1 | Q15–Q35 Hit@5 | Q15–Q35 Hit@1 | GT workflow pass (Q15–Q35) |
+| --- | ---: | --- | --- | --- | --- | --- |
+| `###` subsections (**production**) | 243 | **6/6** | **4/6** | **21/21 (100%)** | **17/21 (81%)** | **21/21 (100%)** |
+| `##` chapters only (experiment) | 139 | **0/6** | **0/6** | **0/21** | **0/21** | **1/21 (~5%)** |
+
+Metrics use **numbered subsection `section_id`** from the answer key (required for assignment citations). Chapter-level ingestion retrieves parent sections (e.g. `3-employment-basics`) and cannot satisfy subsection citation IDs — which is why production uses `subsections=True`.
+
+---
+
+## Key files
+
+| File | Role |
+| --- | --- |
+| `backend/evaluation/assignment/spec.py` | Answer key encoding (Q01–Q44, phrases, citations) |
+| `backend/evaluation/assignment/questions.json`, `answers.json`, `attacks.json` | Exported datasets |
+| `backend/tests/test_assignment_evaluation.py` | Main acceptance harness |
+| `backend/tests/test_assignment_office_hours_injection.py` | Assignment-file prompt injection |
+| `backend/scripts/validate_assignment_retrieval.py` | 16 focused retrieval checks on live Qdrant |
+| `backend/scripts/run_handbook_chunking_experiment.py` | `##` vs `###` comparison |

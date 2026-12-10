@@ -64,16 +64,26 @@ Latest ingest summary: `data/processed/assignment_ingest_report.json`.
 
 Focused retrieval validation: **PASS** (`python -m scripts.validate_assignment_retrieval --collection assignment_chunks`), including Leave Policy v2 (24 days, not 20), team isolation, and handbook precision sections in the top 5.
 
-### Handbook chunking comparison (2026-12-08)
+### Handbook chunking comparison (reproducible)
 
-Six precision probes (notice, probation, post-incident review, equipment return, lost laptop, accident reporting) were retrieved against a temporary collection and then deleted. Production `assignment_chunks` was not modified.
+Run (uses in-memory Qdrant only — does **not** modify `assignment_chunks`):
 
-| Mode | Correct section in top 5 | Top hit is the numbered subsection |
-| --- | --- | --- |
-| `###` subsections (production) | 6/6 | 4/6 |
-| `##` chapters only | 5/6 | 0/6 |
+```bash
+python -m scripts.run_handbook_chunking_experiment
+```
 
-Chapter chunks keep more surrounding context, so a hit often cites a whole chapter (for example `3-employment-basics`) instead of `3.6`. Subsection chunks are the production setting because the assignment requires a numbered subsection citation. Two probes still rank a different subsection that states the same fact first (`26.4` for notice, `18.5` for equipment return).
+Latest artifact: `data/processed/handbook_chunking_report.json`. Full tables: [assignment-test-results.md](assignment-test-results.md).
+
+Metrics match **numbered subsection `section_id`** from the assignment answer key (required for citations).
+
+| Mode | Precision probes Hit@5 / Hit@1 | Assignment Q15–Q35 Hit@5 / Hit@1 | GT workflow pass (Q15–Q35) |
+| --- | --- | --- | --- |
+| `###` subsections (**production**) | 6/6 · 4/6 | 100% · 81% | 100% |
+| `##` chapters only (experiment) | 0/6 · 0/6 | 0% · 0% | ~5% |
+
+Chapter-level sections use parent slugs (e.g. `3-employment-basics`) and cannot satisfy subsection citation IDs such as `3-6-notice-periods`. Production therefore uses `subsections=True` in `markdown_source.extract_sections`.
+
+Two subsection-mode probes rank a different handbook subsection first while the expected subsection remains in the top 5 (`3-6-notice-periods` vs `26-4-people-processes`; `9-7-returning-equipment` vs `18-5-access-and-equipment`).
 
 The legacy `knowledge_chunks` collection (39 synthetic eval points) was **not** modified.
 
